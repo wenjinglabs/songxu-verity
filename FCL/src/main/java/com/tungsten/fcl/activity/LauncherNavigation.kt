@@ -11,7 +11,7 @@ import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 
 internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
     Home("首页"), Help("怎么玩"), Settings("设置"),
-    Roles("换个角色", Home), Progress("游戏准备", Home),
+    Friends("好友联机", Home), Roles("换个角色", Home), Progress("游戏准备", Home),
     Themes("主题", Settings), Chat("Verity 对话", Settings), Updates("软件更新", Settings),
     Notices("开源声明", Help);
 

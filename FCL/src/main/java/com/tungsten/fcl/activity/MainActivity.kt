@@ -155,6 +155,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     private var pendingOpenDownload = false
     internal var launchNotice by androidx.compose.runtime.mutableStateOf<LaunchNotice?>(null)
     internal val navigation = LauncherNavigation()
+    internal var friends by androidx.compose.runtime.mutableStateOf<RoomPlan?>(null)
     internal var verityLaunch by androidx.compose.runtime.mutableStateOf("")
     internal var cancelLaunch: (() -> Unit)? = null
     internal var launchFiles by androidx.compose.runtime.mutableStateOf<cn.songxu.download.Transfer?>(null)

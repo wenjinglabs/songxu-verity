@@ -78,8 +78,8 @@ android {
         applicationId = "cn.songxu.verity"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1378
-        versionName = "0.4.14"
+        versionCode = 1379
+        versionName = "0.4.15"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -138,6 +138,7 @@ android {
         dex { useLegacyPackaging = true }
         jniLibs {
             useLegacyPackaging = true
+            excludes += "**/libterracotta.so"
             pickFirsts += listOf("**/libbytehook.so")
         }
     }

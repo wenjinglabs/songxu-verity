@@ -29,7 +29,7 @@ boundaries={
     'libEGL_angle.so':'画面显示', 'libSDL2.so':'触控和手柄',
     'libSimpleFPEWrapper.so':'设备兼容', 'libgl4es_114.so':'场景渲染',
     'libng_gl4es.so':'图形加速', 'libopenal.so':'声音与着色器',
-    'libterracotta.so':'联机支持', 'libunpack200.so':'手机显卡驱动',
+    'libunpack200.so':'手机显卡驱动',
     'libzink_dri.so':'画面兼容',
 }
 parts=gen/'blocks'

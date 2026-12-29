@@ -33,7 +33,7 @@ import com.tungsten.fcl.game.sdl.SdlBridge;
 import com.mio.flite.FliteTts;
 import com.mio.service.GameService;
 import com.tungsten.fcl.setting.GameOption;
-import com.tungsten.fcl.terracotta.Terracotta;
+
 import com.mio.util.AndroidUtilKt;
 import com.tungsten.fclauncher.bridge.FCLBridge;
 import com.tungsten.fclauncher.keycodes.FCLKeycodes;
@@ -121,6 +121,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
             com.mio.util.DisplayUtil.screenHeight = -1;
             com.mio.util.DisplayUtil.refreshDisplayMetrics(this);
         }
+        if (menuType == MenuType.GAME) RoomSession.attach(this);
         menu = menuType == MenuType.GAME ? new GameMenu() : new JarExecutorMenu();
         menu.setup(this, fclBridge);
         GameService.start(this);
@@ -487,6 +488,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        if (menuType == MenuType.GAME) RoomSession.resume(this);
         if (textureView != null && textureView.getSurfaceTexture() != null) {
             textureView.post(() -> onSurfaceTextureSizeChanged(textureView.getSurfaceTexture(), textureView.getWidth(), textureView.getHeight()));
         }
@@ -508,7 +510,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (displayManager != null) {
             displayManager.unregisterDisplayListener(displayListener);
         }
-        Terracotta.setWaiting(this, true);
+        RoomSession.detach(this);
         CallbackBridge.resetInputState();
         SdlBridge.reset();
         FliteTts.shutdown();

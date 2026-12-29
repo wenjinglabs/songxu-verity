@@ -147,15 +147,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keep game process alive while a Minecraft session is running" />
         </service>
-        <service
-            android:name=".terracotta.TerracottaVPNService"
-            android:exported="true"
-            android:foregroundServiceType="connectedDevice|dataSync"
-            android:permission="android.permission.BIND_VPN_SERVICE"
-            tools:ignore="VpnServicePolicy">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
+        <service android:name="com.tungsten.fcl.activity.RoomVpnService"
+            android:exported="false" android:foregroundServiceType="connectedDevice"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
         </service>
 
         <meta-data

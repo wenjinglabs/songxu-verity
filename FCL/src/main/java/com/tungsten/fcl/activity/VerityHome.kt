@@ -220,6 +220,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 Card(Modifier.fillMaxWidth()) {
                                     if (account.isNotBlank()) ArrowPreference(title=account,summary="切换角色",
                                         startAction={Image(NexioIcons.ContactsCircle,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={nav.open(PlayPage.Roles)})
+                                    ArrowPreference(title="好友联机",summary=host.friends?.summary ?: "创建房间或输入邀请码",
+                                        onClick={ if (!preflight) nav.open(PlayPage.Friends) })
                                     if (host.getSharedPreferences("play_options", 0).getBoolean("local_chat",true))
                                         BasicComponent(title="林间来信", summary="天黑了，记得带上灯。进了世界，打开聊天，和我说声「你好」吧。")
                                     else BasicComponent(title="入夜之前",summary="先找些木头做工作台，再搭一间能过夜的小屋。")
@@ -262,6 +264,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 }
                             },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
                         }
+                        PlayPage.Friends -> FriendsPage(host)
                         PlayPage.Themes -> ThemeSettings()
                         PlayPage.Settings -> PlaySettings(host)
                         PlayPage.Chat -> ChatSettings(host)
@@ -336,11 +339,21 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             deferred=false
                             installing=true
                             status="正在读取游戏文件…"
-                            if (!ready) {
+                            val room=host.friends
+                            if (!ready || room!=null) {
                                 nav.open(PlayPage.Progress)
                                 host.fileDownloads.begin()
                             }
                             try {
+                                if (room!=null) {
+                                    val session=stage("准备陶瓦联机")
+                                    withContext(Dispatchers.IO) { RoomFiles.prepare(host,session) }
+                                    session.check()
+                                    session.phase("检查联机设置","",0,true)
+                                    RoomSession.validate(host,room)
+                                    session.check()
+                                    session.finish()
+                                }
                                 if (!installed()) {
                                     val session=stage("下载游戏本体和运行库")
                                     withContext(Dispatchers.IO) {
@@ -404,6 +417,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                     host.launchNotice=LaunchNotice("对话暂时不可用","可以先进入游戏，下次再试。",
                                         listOf("先玩游戏" to { close(); status=""; play() }, "返回" to close),close)
                                 }
+                            } catch(e:RoomFailure) {
+                                status=e.reason
+                                host.fileDownloads.end()
                             } catch (e: Transfer.Stopped) {
                                 deferred=true
                                 status="进度已保存，可以稍后继续。"
@@ -423,7 +439,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             busy -> "准备中…"
                             !loaded -> "请稍等…"
                             deferred -> "继续下载"
-                            status.isNotEmpty() -> "再试一次"
+                            status.isNotEmpty() -> if (host.friends!=null) "重试联机" else "再试一次"
+                            host.friends!=null -> "开始联机"
                             else -> "开始游戏"
                             })
                         }

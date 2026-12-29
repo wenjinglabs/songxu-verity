@@ -34,3 +34,5 @@
 -keep class top.fifthlight.touchcontroller.proxy.** { *; }
 # SLF4J 1.7 explicitly catches the absent optional binder and falls back to its NOP logger.
 -dontwarn org.slf4j.impl.StaticLoggerBinder
+
+-keep class com.tungsten.fcl.terracotta.TerracottaNodeList$* { *; }

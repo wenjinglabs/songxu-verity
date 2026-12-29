@@ -114,8 +114,7 @@ class RightMenuAdapter(
     private val screenHeight = getScreenHeight()
     private val density = context.resources.displayMetrics.density
     private val multiplayerEnabled =
-        context.getSharedPreferences("third_party", Context.MODE_PRIVATE)
-            .getBoolean("terracotta", false)
+        com.tungsten.fcl.activity.RoomSession.hasPlan()
 
     private val typeSwitch = 1
     private val typeButton = 2

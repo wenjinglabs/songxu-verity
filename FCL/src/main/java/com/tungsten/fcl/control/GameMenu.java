@@ -202,7 +202,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     private FCLButton editHistoryRedoButton;
     private RecyclerView rightMenuList;
 
-    private MultiplayerDialog multiplayerDialog;
+
 
     private MenuView menuView;
 
@@ -1289,12 +1289,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     private void handleRightButtonClick(RightMenuTag tag) {
         switch (tag) {
             case OPEN_MULTIPLAYER: {
-                if (multiplayerDialog == null) {
-                    int width = (int) (AndroidUtilKt.getScreenWidth() * 0.7);
-                    int height = (int) (AndroidUtilKt.getScreenHeight() * 0.9);
-                    multiplayerDialog = new MultiplayerDialog(getActivity(), getActivity(), width, height);
-                }
-                multiplayerDialog.show();
+                com.tungsten.fcl.activity.RoomSession.show();
                 break;
             }
             case OPEN_QUICK_INPUT:

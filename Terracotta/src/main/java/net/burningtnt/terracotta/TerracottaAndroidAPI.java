@@ -130,7 +130,7 @@ public final class TerracottaAndroidAPI {
 
     static {
         System.setProperty("net.burningtnt.terracotta.native_location", TerracottaAndroidAPI.class.getName().replace('.', '/'));
-        System.loadLibrary("terracotta");
+        // Loaded on demand from the verified per-app component store at initialization.
     }
 
     private static volatile VpnServiceRequest pendingRequest = null;
@@ -169,6 +169,10 @@ public final class TerracottaAndroidAPI {
      * @param callback A callback to handle VpnService for EasyTier. See {@link VpnServiceCallback} for more information.
      */
     public static synchronized Metadata initialize(Context context, VpnServiceCallback callback) {
+        return initialize(context, callback, null);
+    }
+
+    public static synchronized Metadata initialize(Context context, VpnServiceCallback callback, @Nullable File verifiedLibrary) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(callback, "callback");
 
@@ -176,6 +180,12 @@ public final class TerracottaAndroidAPI {
             throw new IllegalStateException("Terracotta Android has already started.");
         }
 
+        if (verifiedLibrary == null) {
+            System.loadLibrary("terracotta");
+        } else {
+            if (verifiedLibrary.canWrite() || !verifiedLibrary.isFile()) throw new IllegalStateException("Invalid native library");
+            System.load(verifiedLibrary.getAbsolutePath());
+        }
         File root = new File(context.getFilesDir(), "net.burningtnt.terracotta");
 
         File base = new File(root, "rs");
@@ -417,13 +427,16 @@ public final class TerracottaAndroidAPI {
                     throw new RuntimeException("Cannot establish a VPN connection.");
                 }
 
-                fd.set(connection.getFd());
+                if (!fd.compareAndSet(FD_PENDING, connection.getFd())) {
+                    try { connection.close(); } catch (IOException ignored) {}
+                    throw new IllegalStateException("VPN request cancelled");
+                }
                 return connection;
             }
 
             @Override
             public void reject() {
-                fd.set(FD_REJECT);
+                fd.compareAndSet(FD_PENDING, FD_REJECT);
             }
         };
 
@@ -434,10 +447,11 @@ public final class TerracottaAndroidAPI {
             long value = fd.get();
             if (value == FD_PENDING) {
                 if (System.currentTimeMillis() - timestamp >= 30000) {
-                    Log.wtf("TerracottaAndroidAPI", "VpnService Request hasn't been fulfilled in 30s.");
+                    pendingRequest = null;
+                    Log.w("TerracottaAndroidAPI", "VpnService Request hasn't been fulfilled in 30s.");
                     throw new IllegalStateException();
                 }
-                Thread.yield();
+                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
             } else if (value == FD_REJECT) {
                 pendingRequest = null;
                 throw new IllegalStateException();
