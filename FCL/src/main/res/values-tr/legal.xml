@@ -6,8 +6,8 @@
     <string name="legal_summary">Please read the User Agreement and Privacy Policy before continuing.</string>
     <string name="legal_agree">Kabul et ve devam et</string>
     <string name="legal_disagree">Reddet ve çık</string>
-    <string name="legal_load_failed">Belge yüklenemedi. Lütfen Songxu Verity’yi yeniden yükleyin.</string>
+    <string name="legal_load_failed">Belge yüklenemedi. Lütfen 嵩序黄豆’yi yeniden yükleyin.</string>
     <string name="legal_withdraw">Onayı geri çek</string>
-    <string name="legal_withdraw_confirm">Onayınızı geri çektiğinizde Songxu Verity hemen kapanır ve bir sonraki açılışta onayınızı yeniden ister. Bu cihazdaki oyun dosyaları, hesaplar ve ayarlar silinmez. Bunları silmek için sistem ayarlarından Songxu Verity’nin verilerini temizleyin veya Songxu Verity’yi kaldırın.</string>
+    <string name="legal_withdraw_confirm">Onayınızı geri çektiğinizde 嵩序黄豆 hemen kapanır ve bir sonraki açılışta onayınızı yeniden ister. Bu cihazdaki oyun dosyaları, hesaplar ve ayarlar silinmez. Bunları silmek için sistem ayarlarından 嵩序黄豆’nin verilerini temizleyin veya 嵩序黄豆’yi kaldırın.</string>
     <string name="legal_withdraw_positive">Geri çek ve çık</string>
 </resources>

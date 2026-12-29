@@ -6,8 +6,8 @@
     <string name="legal_summary">Please read the User Agreement and Privacy Policy before continuing.</string>
     <string name="legal_agree">同意して続行</string>
     <string name="legal_disagree">同意せずに終了</string>
-    <string name="legal_load_failed">文書を読み込めませんでした。Songxu Verity を再インストールしてください。</string>
+    <string name="legal_load_failed">文書を読み込めませんでした。嵩序黄豆 を再インストールしてください。</string>
     <string name="legal_withdraw">同意を撤回</string>
-    <string name="legal_withdraw_confirm">同意を撤回すると Songxu Verity はすぐに終了し、次回の起動時に改めて同意を求めます。このデバイス上のゲームファイル、アカウント、設定は削除されません。削除するには、システム設定で Songxu Verity のデータを消去するか、Songxu Verity をアンインストールしてください。</string>
+    <string name="legal_withdraw_confirm">同意を撤回すると 嵩序黄豆 はすぐに終了し、次回の起動時に改めて同意を求めます。このデバイス上のゲームファイル、アカウント、設定は削除されません。削除するには、システム設定で 嵩序黄豆 のデータを消去するか、嵩序黄豆 をアンインストールしてください。</string>
     <string name="legal_withdraw_positive">撤回して終了</string>
 </resources>

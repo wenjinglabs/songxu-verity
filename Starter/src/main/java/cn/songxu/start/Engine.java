@@ -168,7 +168,7 @@ final class Engine {
                 assemble(file,job);
         }
         if (job.stopped) throw new Transfer.Stopped();
-        job.phase("检查启动组件签名","确认文件来自 Verity",0,true);
+        job.phase("检查启动组件签名","确认文件来自嵩序黄豆",0,true);
         checkSigner(context,file);
         // Remove abandoned patch pieces only after either update path has a verified target.
         for (String row : EngineInfo.DELTAS) {

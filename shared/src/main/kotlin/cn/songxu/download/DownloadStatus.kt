@@ -63,7 +63,7 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null, o
     if (opening && !job.stopped && !job.paused && !job.offline &&
         (local || job.total==0L) && now-started<500L && job.network.get()==0L) {
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            NexioText("正在打开 Verity…",style=NexioTheme.textStyles.body1,color=NexioTheme.colorScheme.onBackground)
+            NexioText("正在打开嵩序黄豆…",style=NexioTheme.textStyles.body1,color=NexioTheme.colorScheme.onBackground)
             LinearProgressIndicator(Modifier.fillMaxWidth(),null)
         }
         return

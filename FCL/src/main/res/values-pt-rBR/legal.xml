@@ -6,8 +6,8 @@
     <string name="legal_summary">Please read the User Agreement and Privacy Policy before continuing.</string>
     <string name="legal_agree">Concordar e continuar</string>
     <string name="legal_disagree">Discordar e sair</string>
-    <string name="legal_load_failed">Não foi possível carregar este documento. Reinstale o Songxu Verity.</string>
+    <string name="legal_load_failed">Não foi possível carregar este documento. Reinstale o 嵩序黄豆.</string>
     <string name="legal_withdraw">Retirar consentimento</string>
-    <string name="legal_withdraw_confirm">Depois que você retirar o consentimento, o Songxu Verity será encerrado imediatamente e pedirá o seu consentimento novamente na próxima inicialização. Arquivos do jogo, contas e configurações deste dispositivo não serão apagados. Para apagá-los, limpe os dados do Songxu Verity nas configurações do sistema ou desinstale o Songxu Verity.</string>
+    <string name="legal_withdraw_confirm">Depois que você retirar o consentimento, o 嵩序黄豆 será encerrado imediatamente e pedirá o seu consentimento novamente na próxima inicialização. Arquivos do jogo, contas e configurações deste dispositivo não serão apagados. Para apagá-los, limpe os dados do 嵩序黄豆 nas configurações do sistema ou desinstale o 嵩序黄豆.</string>
     <string name="legal_withdraw_positive">Retirar e sair</string>
 </resources>

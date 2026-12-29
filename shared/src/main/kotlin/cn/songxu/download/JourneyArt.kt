@@ -77,7 +77,7 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
             } else if (loading) Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(0.45f), null)
             }
-            NexioText("Verity", modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
+            NexioText("嵩序黄豆", modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
                 style=NexioTheme.textStyles.title1, color=if (picture==null) NexioTheme.colorScheme.onSurface else NexioDarkColorScheme.onBackground)
         }
     }

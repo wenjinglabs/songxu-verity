@@ -6,8 +6,8 @@
     <string name="legal_summary">Please read the User Agreement and Privacy Policy before continuing.</string>
     <string name="legal_agree">Setuju dan lanjutkan</string>
     <string name="legal_disagree">Tolak dan keluar</string>
-    <string name="legal_load_failed">Dokumen ini gagal dimuat. Harap pasang ulang Songxu Verity.</string>
+    <string name="legal_load_failed">Dokumen ini gagal dimuat. Harap pasang ulang 嵩序黄豆.</string>
     <string name="legal_withdraw">Tarik persetujuan</string>
-    <string name="legal_withdraw_confirm">Setelah Anda menarik persetujuan, Songxu Verity akan langsung ditutup dan meminta persetujuan Anda kembali saat dijalankan berikutnya. File game, akun, dan pengaturan di perangkat ini tidak akan dihapus. Untuk menghapusnya, hapus data Songxu Verity di pengaturan sistem atau copot Songxu Verity.</string>
+    <string name="legal_withdraw_confirm">Setelah Anda menarik persetujuan, 嵩序黄豆 akan langsung ditutup dan meminta persetujuan Anda kembali saat dijalankan berikutnya. File game, akun, dan pengaturan di perangkat ini tidak akan dihapus. Untuk menghapusnya, hapus data 嵩序黄豆 di pengaturan sistem atau copot 嵩序黄豆.</string>
     <string name="legal_withdraw_positive">Tarik dan keluar</string>
 </resources>

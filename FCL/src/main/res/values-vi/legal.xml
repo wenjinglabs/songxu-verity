@@ -6,8 +6,8 @@
     <string name="legal_summary">Please read the User Agreement and Privacy Policy before continuing.</string>
     <string name="legal_agree">Đồng ý và tiếp tục</string>
     <string name="legal_disagree">Không đồng ý và thoát</string>
-    <string name="legal_load_failed">Không thể tải tài liệu này. Vui lòng cài đặt lại Songxu Verity.</string>
+    <string name="legal_load_failed">Không thể tải tài liệu này. Vui lòng cài đặt lại 嵩序黄豆.</string>
     <string name="legal_withdraw">Rút lại sự đồng ý</string>
-    <string name="legal_withdraw_confirm">Sau khi bạn rút lại sự đồng ý, Songxu Verity sẽ thoát ngay và yêu cầu bạn đồng ý lại vào lần khởi động tiếp theo. Tệp trò chơi, tài khoản và cài đặt trên thiết bị này sẽ không bị xóa. Để xóa chúng, hãy xóa dữ liệu của Songxu Verity trong cài đặt hệ thống hoặc gỡ cài đặt Songxu Verity.</string>
+    <string name="legal_withdraw_confirm">Sau khi bạn rút lại sự đồng ý, 嵩序黄豆 sẽ thoát ngay và yêu cầu bạn đồng ý lại vào lần khởi động tiếp theo. Tệp trò chơi, tài khoản và cài đặt trên thiết bị này sẽ không bị xóa. Để xóa chúng, hãy xóa dữ liệu của 嵩序黄豆 trong cài đặt hệ thống hoặc gỡ cài đặt 嵩序黄豆.</string>
     <string name="legal_withdraw_positive">Rút lại và thoát</string>
 </resources>

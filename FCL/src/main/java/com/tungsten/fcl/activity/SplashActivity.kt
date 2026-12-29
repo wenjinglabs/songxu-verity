@@ -69,7 +69,7 @@ class SplashActivity : FCLActivity() {
                         .safeDrawingPadding().then(if (accepted) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(horizontal=18.dp,vertical=8.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         if (accepted) cn.songxu.download.JourneyArt(playing=false)
-                        else NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
+                        else NexioText("嵩序黄豆", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!accepted) {
                             var policy by remember { mutableStateOf(false) }
                             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {

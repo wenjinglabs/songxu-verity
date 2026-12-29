@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="splash_permission_msg">Немає доступу до сховища. Надайте дозвіл Songxu Verity у налаштуваннях.</string>
+    <string name="splash_permission_msg">Немає доступу до сховища. Надайте дозвіл 嵩序黄豆 у налаштуваннях.</string>
     <string name="splash_permission_grant">Дозволити</string>
     <string name="splash_permission_title">Потрібен дозвіл на доступ до сховища</string>
     <string name="splash_permission_close">Закрити лаунчер</string>
     <string name="splash_permission_settings">Налаштування</string>
     <string name="splash_permission_settings_msg">Ви обрали Заборонити. Надайте доступ до сховища вручну в налаштуваннях.</string>
-    <string name="splash_title">Ласкаво просимо до Songxu Verity</string>
+    <string name="splash_title">Ласкаво просимо до 嵩序黄豆</string>
     <string name="splash_eula_error">Не вдалося підтвердити наявність ліцензії через проблеми з підключенням.</string>
     <string name="splash_eula_next">Прийняти та продовжити</string>
     <string name="splash_runtime_title">Встановити середовище виконання лаунчера</string>
@@ -38,7 +38,7 @@
     <string name="plugin_env_config">Налаштувати</string>
     <string name="about_sponsor">Спонсори</string>
     <string name="about_source">Вихідний код</string>
-    <string name="about_desc">Songxu Verity prepares your game and lets you manage your characters on Android.</string>
+    <string name="about_desc">嵩序黄豆 prepares your game and lets you manage your characters on Android.</string>
     <string name="account_add_server">Сервер автентифікації</string>
     <string name="account_add_server_url">URL-адреса сервера</string>
     <string name="account_add_server_name">Назва сервера</string>
@@ -563,10 +563,10 @@
     <string name="modpack_type_curse_tolerable_error">Не вдалося завантажити залежності, ви можете спробувати продовжити завантаження, запустивши цей профіль гри.</string>
     <string name="modpack_type_curse_error">Не вдалося завантажити залежності з CurseForge. Повторіть спробу або використовуйте проксі-з’єднання.</string>
     <string name="modpack_type_curse_not_found">Деякі залежності більше не доступні, спробуйте встановити новішу версію модпака.</string>
-    <string name="modpack_type_manual_warning">Цей модпак зібрано вручну автором і може містити власний лаунчер. Рекомендується розпакувати архів і спробувати запустити гру за допомогою нього. Songxu Verity може імпортувати цей модпак, але коректна робота не гарантується. Продовжити?</string>
+    <string name="modpack_type_manual_warning">Цей модпак зібрано вручну автором і може містити власний лаунчер. Рекомендується розпакувати архів і спробувати запустити гру за допомогою нього. 嵩序黄豆 може імпортувати цей модпак, але коректна робота не гарантується. Продовжити?</string>
     <string name="modpack_type_mcbbs">Тип MCBBS</string>
     <string name="modpack_type_hmcl">Тип HMCL</string>
-    <string name="modpack_type_mcbbs_export">Може бути імпортовано Songxu Verity, HMCL і MultiMC</string>
+    <string name="modpack_type_mcbbs_export">Може бути імпортовано 嵩序黄豆, HMCL і MultiMC</string>
     <string name="modpack_type_server">Автоматичне оновлення модпака з сервера</string>
     <string name="modpack_type_server_export">Дозволяє власнику сервера віддалено оновлювати профіль гри</string>
     <string name="modpack_type_server_malformed">Неправильний маніфест модпака. Зверніться до виробника модпак сервера, щоб виправити цю проблему.</string>
@@ -924,7 +924,7 @@
     <string name="file_browser_share_title">Поділитися файлом</string>
     <string name="file_browser_share_message">Ви впевнені, що хочете поділитися цим файлом?</string>
     <string name="crash_reporter_title">Звіт про помилку</string>
-    <string name="crash_reporter_hint">У Songxu Verity сталася критична помилка. Зверніться до розробника або спільноти за допомогою.</string>
+    <string name="crash_reporter_hint">У 嵩序黄豆 сталася критична помилка. Зверніться до розробника або спільноти за допомогою.</string>
     <string name="crash_reporter_restart">Перезапустити</string>
     <string name="crash_reporter_close">Вийти</string>
     <string name="crash_reporter_copy">Копіювати</string>

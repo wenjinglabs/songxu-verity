@@ -6,7 +6,7 @@
     <string name="legal_summary">请先阅读《用户协议》和《隐私政策》。点「同意并继续」后再开始下载。</string>
     <string name="legal_agree">同意并继续</string>
     <string name="legal_disagree">不同意并退出</string>
-    <string name="legal_load_failed">暂时读不到这份文件，请重新打开嵩序 Verity。</string>
+    <string name="legal_load_failed">暂时读不到这份文件，请重新打开嵩序黄豆。</string>
     <string name="legal_withdraw">撤回同意</string>
     <string name="legal_withdraw_confirm">撤回后会退出应用，下次打开时需要重新同意。手机上的角色、设置和存档都会保留。</string>
     <string name="legal_withdraw_positive">撤回并退出</string>

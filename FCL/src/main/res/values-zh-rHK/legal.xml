@@ -6,8 +6,8 @@
     <string name="legal_summary">请先阅读《用户协议》和《隐私政策》。点「同意并继续」后再开始下载。</string>
     <string name="legal_agree">同意並繼續</string>
     <string name="legal_disagree">不同意並退出</string>
-    <string name="legal_load_failed">無法讀取此文件，請重新安裝 嵩序 Verity。</string>
+    <string name="legal_load_failed">無法讀取此文件，請重新安裝 嵩序黄豆。</string>
     <string name="legal_withdraw">撤回同意</string>
-    <string name="legal_withdraw_confirm">撤回同意後，嵩序 Verity 會立即退出，下次啟動時需要重新同意才能繼續使用。本機上的遊戲檔案、帳戶和設定不會被刪除；如需刪除，請在系統設定中清除 嵩序 Verity 的資料或解除安裝 嵩序 Verity。</string>
+    <string name="legal_withdraw_confirm">撤回同意後，嵩序黄豆 會立即退出，下次啟動時需要重新同意才能繼續使用。本機上的遊戲檔案、帳戶和設定不會被刪除；如需刪除，請在系統設定中清除 嵩序黄豆 的資料或解除安裝 嵩序黄豆。</string>
     <string name="legal_withdraw_positive">撤回並退出</string>
 </resources>

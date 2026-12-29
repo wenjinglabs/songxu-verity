@@ -6,8 +6,8 @@
     <string name="legal_summary">Please read the User Agreement and Privacy Policy before continuing.</string>
     <string name="legal_agree">موافقم و ادامه می‌دهم</string>
     <string name="legal_disagree">موافق نیستم و خارج می‌شوم</string>
-    <string name="legal_load_failed">بارگیری این سند ممکن نشد. لطفاً Songxu Verity را دوباره نصب کنید.</string>
+    <string name="legal_load_failed">بارگیری این سند ممکن نشد. لطفاً 嵩序黄豆 را دوباره نصب کنید.</string>
     <string name="legal_withdraw">پس گرفتن موافقت</string>
-    <string name="legal_withdraw_confirm">پس از پس گرفتن موافقت، Songxu Verity بی‌درنگ بسته می‌شود و در اجرای بعدی دوباره موافقت شما را درخواست می‌کند. فایل‌های بازی، حساب‌ها و تنظیمات روی این دستگاه حذف نمی‌شوند. برای حذف آن‌ها، داده‌های Songxu Verity را در تنظیمات سیستم پاک کنید یا Songxu Verity را حذف کنید.</string>
+    <string name="legal_withdraw_confirm">پس از پس گرفتن موافقت، 嵩序黄豆 بی‌درنگ بسته می‌شود و در اجرای بعدی دوباره موافقت شما را درخواست می‌کند. فایل‌های بازی، حساب‌ها و تنظیمات روی این دستگاه حذف نمی‌شوند. برای حذف آن‌ها، داده‌های 嵩序黄豆 را در تنظیمات سیستم پاک کنید یا 嵩序黄豆 را حذف کنید.</string>
     <string name="legal_withdraw_positive">پس گرفتن و خروج</string>
 </resources>

@@ -59,7 +59,7 @@ class DownloadAccess(private val host: ComponentActivity) {
         PlayDownloads.requested = false
         if (message != null && !visible && !host.isFinishing && manager.areNotificationsEnabled()) {
             runCatching {
-                val notification = buildNotice(host,host.javaClass.name,message,"点这里回到 Verity",null)
+                val notification = buildNotice(host,host.javaClass.name,message,"点这里回到嵩序黄豆",null)
                     .setAutoCancel(true).build()
                 manager.notify(FINISHED, notification)
             }

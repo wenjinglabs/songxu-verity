@@ -1,4 +1,4 @@
-嵩序 Verity · Android {version}
+嵩序黄豆 · Android {version}
 
 嵩序科技于 2026 年 12 月 29 日在 Fold Craft Launcher（FCL-Team）的基础上修改了启动界面、资源下载、触控设置、对话和更新功能。
 

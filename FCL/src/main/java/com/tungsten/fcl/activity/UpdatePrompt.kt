@@ -217,7 +217,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
             permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + host.packageName)))
         } catch (_: Exception) {
             waitingForPermission = false
-            error = "请在手机设置里允许 Verity 安装应用，再回来重试。"
+            error = "请在手机设置里允许嵩序黄豆安装应用，再回来重试。"
             stage = Stage.ERROR
         }
     }
@@ -242,7 +242,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
     fun Dialog() {
         if (!visible) return
         val next = release
-        val title = if (next == null) "检查更新" else "Verity " + next.version
+        val title = if (next == null) "检查更新" else "嵩序黄豆 " + next.version
         val message = when (stage) {
             Stage.CHECKING -> "正在检查新版本…"
             Stage.CURRENT -> "应用 " + installed().versionName + " 已是最新版。"
@@ -250,7 +250,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
             Stage.GETTING -> "正在$transferLabel $percent%"
             Stage.READY -> if (returnedWithoutInstalling) "安装还没完成，当前仍是 " + installed().versionName + "。可以继续安装。"
                 else "下载完成，请在系统安装页确认更新。角色和存档会保留。"
-            Stage.PERMISSION -> "请在下一页允许 Verity 安装应用，打开后返回这里继续。"
+            Stage.PERMISSION -> "请在下一页允许嵩序黄豆安装应用，打开后返回这里继续。"
             Stage.VERIFYING -> "正在检查安装包…"
             Stage.ERROR -> error
             Stage.IDLE -> return
