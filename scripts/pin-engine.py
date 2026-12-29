@@ -1,4 +1,4 @@
-"""Generate build-only metadata. No remote manifests are allowed to select the code we run."""
+"""Pin the recovery engine and its independent 512 KiB delivery blocks."""
 import hashlib, re, sys, zipfile
 from pathlib import Path
 from verity_delta import make
@@ -32,7 +32,7 @@ boundaries={
     'libterracotta.so':'联机支持', 'libunpack200.so':'手机显卡驱动',
     'libzink_dri.so':'画面兼容',
 }
-parts=gen/'parts'
+parts=gen/'blocks'
 parts.mkdir(parents=True,exist_ok=True)
 cuts=[(0,'启动程序')]
 with zipfile.ZipFile(apk) as z:
@@ -51,9 +51,11 @@ raw=apk.read_bytes()
 lines.extend(['    };','    static final String[] PARTS = {'])
 for (start,label),end in zip(cuts,[p for p,_ in cuts[1:]]+[len(raw)]):
     data=raw[start:end]
-    digest=sha(data)
-    (parts/(digest+'.bin')).write_bytes(data)
-    lines.append('        "%s %d %s",'%(label,len(data),digest))
+    for pos in range(0,len(data),512*1024):
+        block=data[pos:pos+512*1024]
+        digest=sha(block)
+        (parts/(digest+'.bin')).write_bytes(block)
+        lines.append('        "%s %d %s",'%(label,len(block),digest))
 lines.extend(['    };','    static final String[] DELTAS = {'])
 patches=make(gen/'deltas','engine',apk,bases)
 for old,row in patches.items():

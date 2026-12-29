@@ -12,24 +12,47 @@ public final class ComponentFiles {
     public static List<File> fetch(File directory, String title, List<String> rows) throws Exception {
         Transfer job=Transfer.current();
         List<File> files=new ArrayList<>();
-        List<Transfer.Component> parts=new ArrayList<>();
+        Map<String,Long> totals=new LinkedHashMap<>();
+        Map<String,Transfer.Component> groups=new LinkedHashMap<>();
+        for (String row:rows) {
+            String[] fields=row.split(" ",4);
+            totals.merge(fields[0],Long.parseLong(fields[1]),Long::sum);
+        }
+        totals.forEach((label,total) -> groups.put(label,new Transfer.Component(label,total)));
+        List<Transfer.Component> parts=new ArrayList<>(groups.values());
         List<Callable<Void>> work=new ArrayList<>();
+        Set<String> unique=new HashSet<>();
+        Map<String,List<java.util.function.LongConsumer>> observers=new HashMap<>();
         for (String row:rows) {
             String[] fields=row.split(" ",4);
             String hash=fields[2];
             if (!hash.matches("[0-9a-f]{64}")) throw new IllegalArgumentException();
-            Transfer.Component part=new Transfer.Component(fields[0],Long.parseLong(fields[1]));
+            Transfer.Component part=groups.get(fields[0]);
+            long size=Long.parseLong(fields[1]);
             File file=new File(directory,hash+".bin");
             files.add(file);
-            parts.add(part);
-            ParallelFile download=new ParallelFile(file,ROOT+file.getName(),part.size,hash,ignored -> {})
-                    .withinGroup(n -> job.report(part,n));
+            long[] last={0};
+            List<java.util.function.LongConsumer> callbacks=observers.computeIfAbsent(hash,k->new ArrayList<>());
+            callbacks.add(value -> {
+                long n=value<0 ? size : value;
+                synchronized (part) {
+                    part.started=true;
+                    job.report(part,part.bytes+n-last[0]);
+                    last[0]=n;
+                    if (value<0) {
+                        part.verified+=size;
+                        part.ready=part.verified==part.size;
+                    }
+                }
+            });
+            if (!unique.add(hash)) continue;
+            ParallelFile download=new ParallelFile(file,ROOT+file.getName(),size,hash,ignored -> {})
+                    .withinGroup(n -> callbacks.forEach(cb -> cb.accept(n)));
             work.add(() -> {
                 job.check();
-                part.started=true;
+                callbacks.forEach(cb -> cb.accept(0));
                 download.download(false);
-                job.report(part,part.size);
-                part.ready=true;
+                callbacks.forEach(cb -> cb.accept(-1L));
                 return null;
             });
         }

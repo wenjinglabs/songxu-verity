@@ -102,8 +102,18 @@ internal fun PlaySettings(host: MainActivity) {
             startAction={ Image(NexioIcons.Theme, null, Modifier.size(26.dp), colorFilter=ColorFilter.tint(colors.primary)) },
             onClick={ host.navigation.open(PlayPage.Themes) })
     }
-    BrightnessPicker()
-    NexioText("Verity 对话", style=NexioTheme.textStyles.title3, color=colors.onBackground)
+    Card(Modifier.fillMaxWidth()) {
+        ArrowPreference(title="Verity 对话",summary=if (prefs.getBoolean("local_chat",true)) "已开启" else "已关闭",
+            onClick={ host.navigation.open(PlayPage.Chat) })
+        ArrowPreference(title="软件更新",summary="版本信息与检查更新",
+            onClick={ host.navigation.open(PlayPage.Updates) })
+    }
+}
+
+@Composable
+internal fun ChatSettings(host: MainActivity) {
+    val prefs = remember { host.getSharedPreferences("play_options", 0) }
+    val colors = NexioTheme.colorScheme
     var chat by remember { mutableStateOf(prefs.getBoolean("local_chat", true)) }
     var called by remember { mutableStateOf(prefs.getBoolean("called", false)) }
     Card(Modifier.fillMaxWidth()) {

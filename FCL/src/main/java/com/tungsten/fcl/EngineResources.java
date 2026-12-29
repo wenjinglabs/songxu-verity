@@ -16,7 +16,7 @@ public final class EngineResources {
     private static ResourcesLoader loader;
 
     static void attach(Application app) {
-        File core = new File(app.getNoBackupFilesDir(), "engine/" + BuildConfig.VERSION_NAME + "/engine.apk");
+        File core = new File(cn.songxu.download.EngineChannel.directory(app,BuildConfig.VERSION_NAME), "engine.apk");
         try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(core, ParcelFileDescriptor.MODE_READ_ONLY)) {
             loader = new ResourcesLoader();
             loader.addProvider(ResourcesProvider.loadFromApk(fd));

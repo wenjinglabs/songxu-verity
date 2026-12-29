@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -23,19 +22,21 @@ import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.delay
-import java.io.File
 
 @Composable
 fun JourneyArt(playing: Boolean, online: Boolean = true) {
-    val cache=LocalContext.current.cacheDir
-    val dir=remember(cache) { File(cache, "verity-art-v1") }
+    val context=LocalContext.current.applicationContext
     val choice = LocalAppearance.current.choice
     val first = choice.scene(NexioTheme.isDark)
     val cycle = playing && choice.cover == Cover.Auto
-    var loading by remember(dir,online,first) { mutableStateOf(online) }
+    val main by key(first) { ArtStore.scene(first).collectAsState() }
+    val other by key(1-first) { ArtStore.scene(1-first).collectAsState() }
+    val cover=main.image
+    val cabin=other.image
+    val loading=main.loading
     // Bridge the two processes with the verified local cache. Never hold a frame for a network request.
     val view = LocalView.current
-    var waiting by remember(view) { mutableStateOf(ArtStore.current(first)==null) }
+    val waiting = !main.localReady && cover==null
     if (waiting) DisposableEffect(view) {
         val observer = view.viewTreeObserver
         val deadline = SystemClock.uptimeMillis()+120L
@@ -47,17 +48,11 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
             view.postInvalidateOnAnimation()
         }
     }
-    val cover by produceState(ArtStore.current(first),dir,online,first) {
-        // Keep the last illustration in place while a newly selected scene is decoded.
-        ArtStore.load(dir,first,online,localReady={ waiting=false }) { value=it }
-        loading=false
-    }
-    val cabin by produceState<ImageBitmap?>(null,dir,online,cycle,first) {
-        value = null
+    LaunchedEffect(context,first,online) { ArtStore.request(context,first,online) }
+    LaunchedEffect(context,first,cycle,online) {
         if (cycle) {
-            // Give the first preview a head start on weak connections.
             delay(650)
-            ArtStore.load(dir,1-first,online) { value=it }
+            ArtStore.request(context,1-first,online)
         }
     }
     var alternate by remember { mutableStateOf(false) }

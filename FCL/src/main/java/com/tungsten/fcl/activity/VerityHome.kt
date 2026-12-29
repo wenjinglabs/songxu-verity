@@ -101,7 +101,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     val nav = host.navigation
     val pending = transfer ?: host.launchFiles
     LaunchedEffect(pending, nav.current) {
-        if (pending != null && nav.current != PlayPage.Home) {
+        if (pending != null && nav.current != PlayPage.Progress) {
             val network = host.getSystemService(android.net.ConnectivityManager::class.java)
             while (pending.active) {
                 val caps = network?.getNetworkCapabilities(network.activeNetwork)
@@ -127,6 +127,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         while (!repo.isLoaded || !Controllers.isInitialized()) delay(250)
         ready = installed() && VerityMods.present(repo.getRunDirectory(VERITY_ID))
         loaded = true
+        cn.songxu.download.EngineChannel.onHome(host,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
+    }
+    LaunchedEffect(busy,nav.current) {
+        if (!busy && nav.current == PlayPage.Progress) nav.back()
     }
     val current = nav.current
     val homeScroll = rememberScrollState()
@@ -151,6 +155,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         }
         Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding()
             .padding(horizontal=18.dp,vertical=8.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            current.parent?.let { parent ->
+                FlatTextButton("返回"+parent.title, { focus.clearFocus(force=true); nav.back() },
+                    Modifier, textColor=colors.primary)
+            }
             key(current.tab) {
                 NavDisplay(
                     backStack = if (current.parent == null) listOf(current) else listOf(current.tab, current),
@@ -178,15 +186,15 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 }
                                 when (page) {
                                     PlayPage.Home -> {
-                                        cn.songxu.download.JourneyArt(busy)
+                                        cn.songxu.download.JourneyArt(false)
+                                        if (busy) Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="正在准备游戏",summary="查看进度",
+                                                onClick={ nav.open(PlayPage.Progress) })
+                                        }
                                         if (!busy && loaded) host.updates.UpgradeNote()
-                                        if (busy || status.isNotEmpty() || !loaded) Column(Modifier.fillMaxWidth(),
+                                        if (!busy && (status.isNotEmpty() || !loaded)) Column(Modifier.fillMaxWidth(),
                                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                                            val session=transfer ?: host.launchFiles
-                                            if (busy && session!=null) {
-                                                DownloadStatus(session, "正在整理游戏文件…",
-                                                    onStop=if (installing) ({ session.stop() }) else null)
-                                            } else if (busy || !loaded) {
+                                            if (!loaded) {
                                                 NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "读取角色和游戏文件…" } },style=styles.body1,color=colors.onBackground)
                                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp),null)
                                             } else if (status.isNotEmpty()) {
@@ -216,6 +224,18 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                             NexioText("游戏含有突然出现的惊吓画面。",style=styles.footnote1,color=colors.onBackground)
                                         }
                                     }
+                                    PlayPage.Progress -> {
+                                        cn.songxu.download.JourneyArt(true)
+                                        val session=transfer ?: host.launchFiles
+                                        if (busy && session!=null) {
+                                            DownloadStatus(session,"正在整理游戏文件…",
+                                                onStop=if (installing) ({session.stop()}) else null)
+                                        } else if (busy) {
+                                            NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "正在准备游戏…" } },
+                                                style=styles.body1,color=colors.onBackground)
+                                            LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+                                        }
+                                    }
                                     PlayPage.Roles -> {
                                         var name by remember { mutableStateOf("") }
                                         if (Accounts.getAccounts().isNotEmpty()) Card(Modifier.fillMaxWidth()) {
@@ -239,8 +259,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                         },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
                                     }
                                     PlayPage.Themes -> ThemeSettings()
-                                    PlayPage.Settings -> {
-                                        PlaySettings(host)
+                                    PlayPage.Settings -> PlaySettings(host)
+                                    PlayPage.Chat -> ChatSettings(host)
+                                    PlayPage.Updates -> {
                                         if (!busy) host.updates.ManualCheck()
                                         else NexioText("准备好游戏后可以检查更新。",style=styles.body2,color=colors.onSurfaceVariantSummary)
                                     }
@@ -251,11 +272,18 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                             BasicComponent(title="移动和转身",summary="按左边的方向键移动，滑动屏幕转身。")
                                             BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
                                         }
-                                        FlatTextButton("开源声明", {
-                                            val close = { host.launchNotice = null }
-                                            val text = host.assets.open("NOTICE-verity.txt").bufferedReader().use {
+                                        Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="开源声明",summary="查看源码与反馈问题",
+                                                onClick={nav.open(PlayPage.Notices)})
+                                        }
+                                    }
+                                    PlayPage.Notices -> {
+                                        val text = remember(host) {
+                                            host.assets.open("NOTICE-verity.txt").bufferedReader().use {
                                                 it.readText().replace("{version}", BuildConfig.VERSION_NAME)
                                             }
+                                        }
+                                        val close = { host.launchNotice = null }
                                             fun open(path: String) {
                                                 try {
                                                     host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
@@ -264,10 +292,11 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                                     host.launchNotice = LaunchNotice("未找到浏览器", "请用浏览器打开 github.com/wenjinglabs/songxu-verity", listOf("返回" to close), close)
                                                 }
                                             }
-                                            host.launchNotice = LaunchNotice("开源声明", text,
-                                                listOf("查看本版源码" to { open("tree/v" + BuildConfig.VERSION_NAME) },
-                                                    "反馈问题" to { open("issues") }, "返回" to close), close)
-                                        }, Modifier.fillMaxWidth(), textColor=colors.primary)
+                                        NexioText(text,style=styles.body2,color=colors.onBackground)
+                                        Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="查看本版源码",onClick={open("tree/v"+BuildConfig.VERSION_NAME)})
+                                            ArrowPreference(title="反馈问题",onClick={open("issues")})
+                                        }
                                     }
                                 }
                             }
@@ -279,14 +308,12 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 Button({ nav.back() }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) {
                     NexioText("完成")
                 }
-            } else if (current == PlayPage.Roles) {
-                Button({ nav.back() },Modifier.fillMaxWidth()) { NexioText("返回首页") }
-            } else if (current == PlayPage.Home && host.verityLaunch.isNotEmpty()) {
+            } else if (current == PlayPage.Progress && host.verityLaunch.isNotEmpty()) {
                 Button({host.cancelLaunch?.invoke()},Modifier.fillMaxWidth()) { NexioText("取消启动") }
             } else if (current == PlayPage.Home && preflight) {
                 NexioText("正在检查更新…", style=styles.body2, color=colors.onBackground)
                 LinearProgressIndicator(Modifier.fillMaxWidth(),null)
-            } else if (current == PlayPage.Home && !installing) {
+            } else if (current == PlayPage.Home && !busy) {
                 Button(onClick={
                     if (busy || preflight || !loaded) return@Button
                     if (account.isBlank()) {
@@ -309,7 +336,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         deferred=false
                         installing=true
                         status="正在读取游戏文件…"
-                        if (!ready) host.fileDownloads.begin()
+                        if (!ready) {
+                            nav.open(PlayPage.Progress)
+                            host.fileDownloads.begin()
+                        }
                         try {
                             if (!installed()) {
                                 val session=stage("下载游戏本体和运行库")
@@ -347,7 +377,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             status="游戏已准备好"
                             host.fileDownloads.end("游戏已准备好")
                             host.fileDownloads.resumeWhenVisible()
-                            if (nav.current != PlayPage.Home) {
+                            if (nav.current != PlayPage.Home && nav.current != PlayPage.Progress) {
                                 status = ""
                                 return@launch
                             }
@@ -361,7 +391,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                     false
                                 }
                             }
-                            if (nav.current != PlayPage.Home) {
+                            if (nav.current != PlayPage.Home && nav.current != PlayPage.Progress) {
                                 status = ""
                                 return@launch
                             }
@@ -399,7 +429,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     }
                 }
             }
-            LauncherTabs(current.tab) { target ->
+            if (current.parent == null) LauncherTabs(current.tab) { target ->
                 focus.clearFocus(force=true)
                 if (nav.current != target) {
                     if (preflight) preflightJob?.cancel()

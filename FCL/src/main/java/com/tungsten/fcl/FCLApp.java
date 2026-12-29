@@ -17,7 +17,7 @@ public class FCLApp extends Application implements Application.ActivityLifecycle
     private static FCLApp instance;
     public static String libraries(Context context) {
         if ("cn.songxu.start.EngineFactory".equals(context.getApplicationInfo().appComponentFactory)) {
-            return new java.io.File(context.getNoBackupFilesDir(), "engine/" + BuildConfig.VERSION_NAME + "/lib").getPath();
+            return new java.io.File(cn.songxu.download.EngineChannel.directory(context,BuildConfig.VERSION_NAME), "lib").getPath();
         }
         return context.getApplicationInfo().nativeLibraryDir;
     }

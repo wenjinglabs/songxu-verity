@@ -10,7 +10,7 @@ import java.io.IOException;
 
 /**
  * The starter and the game have independent Android processes and independent UI dependencies.
- * Only the module whose SHA-256 is compiled into this signed build may run.
+ * A signed, verified compatible revision may run in place of the pinned recovery engine.
  */
 public final class EngineFactory extends AppComponentFactory {
     private static boolean starter() {
@@ -19,11 +19,16 @@ public final class EngineFactory extends AppComponentFactory {
 
     @Override public ClassLoader instantiateClassLoader(ClassLoader installed, ApplicationInfo info) {
         if (starter() || Build.VERSION.SDK_INT < 30) return installed;
-        File dir = Engine.directory(new File(info.dataDir, "no_backup"));
-        try {
-            Engine.verify(dir);
-        } catch (IOException e) {
-            throw new IllegalStateException("Verity module failed integrity verification",e);
+        File root = new File(info.dataDir, "no_backup");
+        File dir = cn.songxu.download.EngineChannel.select(root, EngineInfo.VERSION, EngineInfo.DIGEST,
+                info.packageName.equals(Application.getProcessName()));
+        if (dir==null) {
+            dir=Engine.directory(root);
+            try {
+                Engine.verify(dir);
+            } catch (IOException e) {
+                throw new IllegalStateException("Verity module failed integrity verification",e);
+            }
         }
         return new PathClassLoader(new File(dir,"engine.apk").getPath() + File.pathSeparator + info.sourceDir,
                 new File(dir,"lib").getPath() + File.pathSeparator + info.nativeLibraryDir,

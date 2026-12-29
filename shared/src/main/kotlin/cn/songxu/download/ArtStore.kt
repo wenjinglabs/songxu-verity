@@ -10,11 +10,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 
 // These small, independent WebPs are shared by the starter and launcher processes.
 // Their downloads must never start, block or alter a game transfer.
@@ -76,39 +73,57 @@ internal object ArtStore {
         )
     )
 
-    // Keep one best image per scene in the process; the next Activity can use it on frame one.
-    private data class Cached(val level: Int, val image: ImageBitmap)
-    private val memory = arrayOfNulls<Cached>(scenes.size)
-    fun current(index: Int): ImageBitmap? = memory[index]?.image
+    // A page observes one stable process-owned request. Leaving a tab never cancels it.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    data class Scene(val level: Int = -1, val image: ImageBitmap? = null,
+                     val localReady: Boolean = false, val loading: Boolean = false)
+    private val state = List(scenes.size) { MutableStateFlow(Scene()) }
+    private val wantNetwork = BooleanArray(scenes.size)
+    private val jobs = arrayOfNulls<Job>(scenes.size)
+    fun scene(index: Int) = state[index]
 
-    // Called on the Compose dispatcher. Only disk and network work move to IO.
-    suspend fun load(directory: File, index: Int, online: Boolean,
-                     localReady: () -> Unit = {}, show: (ImageBitmap) -> Unit) {
-        val layers=scenes[index]
-        var best=memory[index]?.level ?: -1
-        memory[index]?.let { show(it.image) }
-        suspend fun tryLayer(level: Int, fetch: Boolean): Boolean {
-            currentCoroutineContext().ensureActive()
-            val image=withContext(Dispatchers.IO) {
-                try { layers[level].read(directory,fetch) }
-                catch (_: IOException) { null }
-                catch (_: SecurityException) { null }
-            } ?: return false
-            val cached=memory[index]
-            if (cached==null || level>cached.level) memory[index]=Cached(level,image)
-            val top=checkNotNull(memory[index])
-            show(top.image)
-            best=top.level
-            return true
-        }
-        // Never replace a sharp cached picture with an earlier stage.
-        for (i in layers.lastIndex downTo best+1) if (tryLayer(i,false)) break
-        localReady()
-        if (!online) return
-        for (backoff in listOf(0L, 2500L, 12000L, 45000L)) {
-            if (best==layers.lastIndex) return
-            delay(backoff)
-            for (i in best+1..layers.lastIndex) tryLayer(i,true)
+    fun request(context: android.content.Context, index: Int, online: Boolean) {
+        val app = context.applicationContext
+        if (online) wantNetwork[index]=true
+        val result = state[index]
+        val layers = scenes[index]
+        if (result.value.level == layers.lastIndex || jobs[index]?.isActive==true) return
+        if (!online && result.value.localReady) return
+        jobs[index] = scope.launch {
+            val dir = File(app.noBackupFilesDir,"verity-art-v1")
+            val old = File(app.cacheDir,"verity-art-v1")
+            result.value = result.value.copy(loading=true)
+            suspend fun read(level: Int, network: Boolean): Boolean {
+                val layer = layers[level]
+                val image = withContext(Dispatchers.IO) {
+                    try {
+                        if (!network) {
+                            val previous = File(old,layer.sha)
+                            val dest = File(dir,layer.sha)
+                            if (!dest.exists() && previous.isFile) {
+                                dir.mkdirs()
+                                previous.renameTo(dest)
+                            }
+                        }
+                        layer.read(dir,network)
+                    } catch (_: IOException) { null }
+                      catch (_: SecurityException) { null }
+                } ?: return false
+                if (level>result.value.level) result.value=result.value.copy(level=level,image=image)
+                return true
+            }
+            try {
+                for (level in layers.lastIndex downTo result.value.level+1) if (read(level,false)) break
+                result.value=result.value.copy(localReady=true)
+                if (wantNetwork[index]) for (pause in listOf(0L,2500L,12000L,45000L)) {
+                    if (result.value.level==layers.lastIndex) break
+                    delay(pause)
+                    for (level in result.value.level+1..layers.lastIndex) read(level,true)
+                }
+            } finally {
+                wantNetwork[index]=false
+                result.value=result.value.copy(localReady=true,loading=false)
+            }
         }
     }
 }

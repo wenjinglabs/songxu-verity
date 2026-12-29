@@ -2,7 +2,7 @@
 
 在 Android 手机上玩 Verity 模组的非官方启动器。打开后点「开始游戏」，软件会准备需要的文件，在进入游戏时自动切成横屏。
 
-[下载 Android 0.4.11 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.11/Verity-0.4.11.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
+[下载 Android 0.4.12 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.12/Verity-0.4.12.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
 
 ## 第一次玩
 
@@ -18,11 +18,13 @@
 
 ## 更新和存档
 
-0.3.0 和更早版本需要手动覆盖安装一次。0.3.1 起会检查新版，0.4.4 起点「开始游戏」也会检查。在不计流量的 Wi-Fi 下自动准备更新，安装前由你确认。「设置」底部也能手动检查更新。请保留旧应用直接升级，卸载会影响本机存档。0.4.6 开始优先下载变化的部分，找不到匹配的旧启动文件时会分项下载。
+0.3.0 和更早版本需要手动覆盖安装一次。0.3.1 起会检查新版，0.4.4 起点「开始游戏」也会检查。在不计流量的 Wi-Fi 下自动准备更新，安装前由你确认。在「设置 → 软件更新」里也能手动检查更新。请保留旧应用直接升级，卸载会影响本机存档。0.4.6 开始优先下载变化的部分，找不到匹配的旧启动文件时会分项下载。
+
+安装 0.4.12 后，Android 11 及以上可在不计流量的 Wi-Fi 下自动准备兼容的启动组件，下一次冷启动生效。底座更新仍需确认安装。插画单独缓存，切换页面可以继续加载。
 
 ## 源码和许可
 
-此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.11](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.11)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
+此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.12](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.12)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
 
 基于 [Fold Craft Launcher](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，遵循 [GPL-3.0](LICENSE)。2026 年 12 月 29 日，嵩序科技修改了启动流程、界面、触控配置、资源处理、对话和更新功能。使用 [NexioUI](https://github.com/HaoZai000/NexioUI) 组件。原项目署名及相关说明保留于 [上游文档](docs/upstream/README.md)。
 

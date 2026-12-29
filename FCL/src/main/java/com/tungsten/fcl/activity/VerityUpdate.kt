@@ -24,13 +24,13 @@ internal data class VerityRelease(val code: Int, val version: String, val item: 
     val sizeMB get() = (item.bytes() + 999_999) / 1_000_000
 
     companion object {
-        fun parse(data: String): VerityRelease? {
+        fun parse(data: String, shellCode: Long = BuildConfig.VERSION_CODE.toLong(), shellName: String = BuildConfig.VERSION_NAME): VerityRelease? {
             val json = JSONObject(data)
             require(json.getString("packageName") == BuildConfig.APPLICATION_ID)
             require(json.getString("abi") == "arm64-v8a")
             val code = json.getLong("versionCode")
             require(code in 1..Int.MAX_VALUE.toLong())
-            if (code <= BuildConfig.VERSION_CODE) return null
+            if (code <= shellCode) return null
 
             val version = json.getString("versionName")
             val size = json.getLong("size")
@@ -41,7 +41,7 @@ internal data class VerityRelease(val code: Int, val version: String, val item: 
             val url = "$ORIGIN/releases/$version/$filename"
             require(json.getString("url") == url)
             // Older manifests and unsupported bases continue to use the full signed installer.
-            val delta = json.optJSONObject("starterDeltas")?.optJSONObject(BuildConfig.VERSION_NAME)
+            val delta = json.optJSONObject("starterDeltas")?.optJSONObject(shellName)
             val patch = delta?.let {
                 val bytes = it.optLong("size",0)
                 val digest = it.optString("sha256")
@@ -59,7 +59,8 @@ internal data class VerityRelease(val code: Int, val version: String, val item: 
 }
 
 internal object VerityUpdate {
-    fun latest(): VerityRelease? {
+    fun latest(context: Context): VerityRelease? {
+        val shell=context.packageManager.getPackageInfo(context.packageName,0)
         val connection = URL("$ORIGIN/latest.json").openConnection() as HttpsURLConnection
         return try {
             connection.instanceFollowRedirects = false
@@ -80,7 +81,7 @@ internal object VerityUpdate {
                 }
             }
             check(length in 1..MAX_MANIFEST)
-            VerityRelease.parse(String(buffer, 0, length, Charsets.UTF_8))
+            VerityRelease.parse(String(buffer, 0, length, Charsets.UTF_8), shell.longVersionCode, shell.versionName.orEmpty())
         } finally {
             connection.disconnect()
         }

@@ -11,7 +11,9 @@ import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 
 internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
     Home("首页"), Help("怎么玩"), Settings("设置"),
-    Roles("换个角色", Home), Themes("主题", Settings);
+    Roles("换个角色", Home), Progress("游戏准备", Home),
+    Themes("主题", Settings), Chat("Verity 对话", Settings), Updates("软件更新", Settings),
+    Notices("开源声明", Help);
 
     val tab get() = parent ?: this
 }
@@ -24,7 +26,7 @@ internal class LauncherNavigation {
         private set
 
     fun restore(name: String?) {
-        current = PlayPage.entries.firstOrNull { it.name == name } ?: PlayPage.Home
+        current = PlayPage.entries.firstOrNull { it.name == name && it != PlayPage.Progress } ?: PlayPage.Home
     }
     fun select(tab: PlayPage) {
         if (tab.parent == null) current = tab

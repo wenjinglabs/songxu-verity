@@ -50,7 +50,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
             (pkg.lastUpdateTime > pkg.firstInstallTime || prefs.getLong("requested", -1L) == code)
         val show = remember { updated && prefs.getLong("seen", -1L) != code }
         if (show) {
-            NexioText("已更新到 " + pkg.versionName + " · 启动过渡和底栏已调整",
+            NexioText("已更新到 " + pkg.versionName + " · 已开启组件自动更新",
                 style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.primary)
             DisposableEffect(code) {
                 prefs.edit().putLong("seen", code).remove("requested").apply()
@@ -129,11 +129,11 @@ internal class UpdatePrompt(private val host: MainActivity) {
             try {
                 val next = runInterruptible(Dispatchers.IO) {
                     val result = try {
-                        VerityUpdate.latest()
+                        VerityUpdate.latest(host)
                     } catch (e: java.io.IOException) {
                         if (manual || Thread.currentThread().isInterrupted) throw e
                         Thread.sleep(700)
-                        VerityUpdate.latest()
+                        VerityUpdate.latest(host)
                     }
                     VerityUpdate.clean(host, result)
                     result
@@ -225,9 +225,14 @@ internal class UpdatePrompt(private val host: MainActivity) {
     @Composable
     fun ManualCheck() {
         val current = remember { installed().versionName }
-        NexioText("当前版本 " + current, style=NexioTheme.textStyles.body2,
+        NexioText("应用版本 " + current + " · 组件版本 " + BuildConfig.VERSION_NAME, style=NexioTheme.textStyles.body2,
             color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        if (cn.songxu.download.EngineChannel.supported(host)) {
+            val info by cn.songxu.download.EngineChannel.status.collectAsState()
+            NexioText(info,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        }
         FlatTextButton("检查更新", {
+            cn.songxu.download.EngineChannel.refresh(host,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
             if (!host.preparing) checkLatest(true)
         },
             Modifier.fillMaxWidth(), textColor = NexioTheme.colorScheme.primary)
@@ -240,10 +245,10 @@ internal class UpdatePrompt(private val host: MainActivity) {
         val title = if (next == null) "检查更新" else "Verity " + next.version
         val message = when (stage) {
             Stage.CHECKING -> "正在检查新版本…"
-            Stage.CURRENT -> "当前版本 " + BuildConfig.VERSION_NAME + "，已经是最新版。"
+            Stage.CURRENT -> "应用 " + installed().versionName + " 已是最新版。"
             Stage.OFFER -> "发现新版本，约 ${next?.sizeMB} MB。现在下载可能会用手机流量。"
             Stage.GETTING -> "正在$transferLabel $percent%"
-            Stage.READY -> if (returnedWithoutInstalling) "安装还没完成，当前仍是 " + BuildConfig.VERSION_NAME + "。可以继续安装。"
+            Stage.READY -> if (returnedWithoutInstalling) "安装还没完成，当前仍是 " + installed().versionName + "。可以继续安装。"
                 else "下载完成，请在系统安装页确认更新。角色和存档会保留。"
             Stage.PERMISSION -> "请在下一页允许 Verity 安装应用，打开后返回这里继续。"
             Stage.VERIFYING -> "正在检查安装包…"

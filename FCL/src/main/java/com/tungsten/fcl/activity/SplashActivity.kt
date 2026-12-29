@@ -148,7 +148,7 @@ class SplashActivity : FCLActivity() {
                         "clear_cache", 0L
                     ) >= 3 * 1000 * 60 * 60 * 24
                 ) {
-                    FileUtils.cleanDirectoryQuietly(File(FCLPath.CACHE_DIR).getParentFile())
+                    FileUtils.cleanDirectoryQuietly(File(FCLPath.CACHE_DIR))
                     sharedPreferences.edit {
                         putLong("clear_cache", System.currentTimeMillis())
                     }

@@ -1,4 +1,4 @@
-# 嵩序 Verity · Android 0.4.11 轻量测试版
+# 嵩序 Verity · Android 0.4.12 轻量测试版
 
 基于 [FCL](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，保留上游 GPL 许可和版权说明。协议、运行库、首页、角色、底部导航、设置与启动检查使用 [NexioUI 0.1.7](https://github.com/HaoZai000/NexioUI)。首页和设置等页面由 AndroidX Navigation 3 管理，转场采用 Nexio 的缓动曲线，颜色跟随系统深浅模式。桌面图标保留应用标识，游戏内触控和崩溃诊断沿用 FCL。非官方发行。
 
@@ -6,7 +6,7 @@
 
 Android 10 及以上 ARM64 设备。安装后阅读协议，等待启动组件和运行库准备好，再点「开始游戏」。Android 10 需要按系统提示确认安装兼容组件。名字会自动生成，也可以点「换一个」或自己改。启动器竖屏显示，保留手机状态栏和底部导航栏。只有进入游戏后才切成横屏全屏。只提供新建离线角色入口。请使用有权使用的游戏账号和资源。
 
-启动期间保持同一幅插画，优先读取已保存的图片。底部使用 NexioUI 默认宽度的导航栏，可切换「首页」「怎么玩」「设置」。准备游戏时点「进度」即可返回下载页。设置里可以开关对话、选回复时机和说话风格，修改会自动保存，下次进入游戏时生效。
+启动期间保持同一幅插画，优先读取已保存的图片。底部使用 NexioUI 默认宽度的导航栏，可切换「首页」「怎么玩」「设置」。切换角色和游戏进度在首页内，开源声明在「怎么玩」内，主题、对话和软件更新在设置内。进入这些二级页面后会隐藏底栏，返回即可回到原来的一级页面。设置里可以开关对话、选回复时机和说话风格，修改会自动保存，下次进入游戏时生效。
 
 启动时自动应用适合低配手机的画面设置，视距为 3 个区块，模拟距离为 5 个区块，减少粒子、云层和阴影。渲染分辨率随屏幕大小调整，关闭垂直同步，游戏帧率设为不限。实际帧率受手机硬件、散热和系统限制。横屏游戏和触控区一起避开挖孔和刘海。
 
@@ -32,9 +32,9 @@ Android 10 及以上 ARM64 设备。安装后阅读协议，等待启动组件�
 
 下载开始后可以回到桌面或切到其他应用。在 Android 13 及以上版本，首次下载时会询问是否允许通知。允许后可在通知栏查看进度并点按返回，拒绝也能继续下载。启动组件、运行库、游戏和模组的下载使用前台服务。应用退到后台时，下载完成后等你回来再打开下一个界面。强制停止、从最近任务里关闭应用或系统省电限制可能中断任务，重新打开后可以继续准备文件。
 
-下载、校验和解压分别显示当步的进度，百分比会随步骤重新计算。无法预知总量时，显示当前任务名和动态进度条。有明确总量时显示已下载大小、百分比和预计剩余时间。网络恢复后自动继续。速度和预计时间会随网络状况变化。启动组件分成 12 项，运行环境分成 6 项。列表显示名称、大小和当前进度，最多同时下载 3 项。每项还会按 4 MiB 分块。已安装的运行文件会先校验，只补有缺失或损坏文件的分包。支持续传的下载会保留未完成的分块，校验通过后再使用文件。不支持分段的来源可能需要重新下载当前文件。游戏的小文件单独保存，重试时复用已有资源。再次打开会核对本机文件。
+下载、校验和解压分别显示当步的进度，百分比会随步骤重新计算。无法预知总量时，显示当前任务名和动态进度条。有明确总量时显示已下载大小、百分比和预计剩余时间。网络恢复后自动继续。速度和预计时间会随网络状况变化。启动组件分成 12 项，运行环境分成 6 项。列表显示名称、大小和当前进度，最多同时下载 3 项。启动组件每块最大 512 KiB，运行库按 4 MiB 分块。已安装的运行文件会先校验，只补有缺失或损坏文件的分包。支持续传的下载会保留未完成的分块，校验通过后再使用文件。不支持分段的来源可能需要重新下载当前文件。游戏的小文件单独保存，重试时复用已有资源。再次打开会核对本机文件。
 
-Android 11 及以上通过系统提供的应用组件工厂和资源加载接口读取本版签名组件。组件地址由安装包中固定的 SHA-256 确定，下载后核对包名、版本、签名及完整性。组件和原生库保存在应用内部，不接受网络下发的任意代码。升级组件必须更新轻量包。本版通过官网下载，未上架应用商店。
+Android 11 及以上从 0.4.12 开始支持兼容启动组件的独立更新。首次需要确认覆盖安装。连接不计流量的 Wi-Fi 后，启动器在运行期间可以准备签名组件，下次冷启动时切换。如果未能进入首页，下次冷启动退回已知可用版本。Android 10、启动器底座、权限和系统组件的变化仍需确认安装。本版通过官网下载，未上架应用商店。
 
 固定版本为 Minecraft 1.20.1、Forge 47.3.19、Verity JE 6.0.0、GeckoLib 4.8.6、YACL 3.6.6。默认从 Modrinth 准备 [FerriteCore 6.0.1](https://modrinth.com/mod/ferrite-core/version/DG5Fn9Sz) 和 [ModernFix 5.29.2](https://modrinth.com/mod/modernfix/version/GFNpglP1)，校验后再安装。优化模组下载失败会跳过，下次启动再尝试。含惊吓元素。默认使用本机文字对话。已配过其他服务的玩家将保留原设置。
 
@@ -42,7 +42,7 @@ Android 11 及以上通过系统提供的应用组件工厂和资源加载接口
 
 ## 素材
 
-两幅提灯探险插画保存在 Cloudflare R2。首次联网时先显示一张完整的小图，再平滑过渡到中图和高清图。两幅图各有 180、480、1080 像素宽的三个版本，全部下载约 223 KB。手机会优先显示缓存中最清晰的版本。首次离线或网络不稳定时，加载插画不会阻塞游戏。安装包和源码均不附带 Verity 模组的原版图像、音视频或模型。
+两幅提灯探险插画保存在 Cloudflare R2。首次联网时先显示一张完整的小图，再平滑过渡到中图和高清图。两幅图各有 180、480、1080 像素宽的三个版本，全部下载约 223 KB。插画单独保存在应用私有目录，切页复用已加载的图片和下载任务。手机会优先显示缓存中最清晰的版本。首次离线或网络不稳定时，加载插画不会阻塞游戏。安装包和源码均不附带 Verity 模组的原版图像、音视频或模型。
 
 ## 构建
 
@@ -62,7 +62,7 @@ Android 11 及以上通过系统提供的应用组件工厂和资源加载接口
 
 ### 分项下载
 
-运行 python3 scripts/pack-runtime.py ../runtime.zip ../runtime-parts 生成运行环境分包并更新 RuntimeIndex.java。更换运行文件后，在构建前执行。启动分包由 pin-engine.py 在构建中自动生成。将 ../runtime-parts 和 Starter/build/generated/engine/parts 中本次索引列出的 .bin 文件放在下载站的 verity/parts/v1/，要求支持 HTTP Range。文件名为内容的 SHA-256。自建站点可在 ComponentFiles.java 修改地址。
+运行 python3 scripts/pack-runtime.py ../runtime.zip ../runtime-parts 生成运行环境分包并更新 RuntimeIndex.java。更换运行文件后，在构建前执行。启动分包由 pin-engine.py 在构建中自动生成。将 ../runtime-parts 和 Starter/build/generated/engine/blocks 中本次索引列出的 .bin 文件放在下载站的 verity/parts/v1/，要求支持 HTTP Range。文件名为内容的 SHA-256。自建站点可在 ComponentFiles.java 修改地址。
 
 启动分包按已签名 APK 内的文件边界切分，所有分包合并后会校验完整 APK 和签名。运行环境分包可独立解压，文件逐个核对后安装。
 
@@ -74,12 +74,20 @@ Android 11 及以上通过系统提供的应用组件工厂和资源加载接口
 
 从 Starter/build/generated/engine/deltas/engine.json 读取本次生成的清单。将其中列出的 engine-<sha256>.vdp 放入对应 releases/<版本>/ 目录。轻量安装包签名后也可以生成增量包。以下命令以 0.4.6 为旧版本。
 
-    python3 -B scripts/verity_delta.py ../updates Verity-0.4.11.apk Verity-0.4.6.apk
+    python3 -B scripts/verity_delta.py ../updates Verity-0.4.12.apk Verity-0.4.6.apk
 
-将生成的 Verity-<sha256>.vdp 放在完整轻量包同一发布目录，核对 Verity-0.4.11-deltas.json 的 targetSha256 与完整包一致，将 starterDeltas 字段并入最新版本清单。0.4.5 客户端会忽略这个新字段。先核对各增量包能还原出完全相同的签名文件，再更新清单。应用不从增量包读取路径，也不执行其中的内容。
+将生成的 Verity-<sha256>.vdp 放在完整轻量包同一发布目录，核对 Verity-0.4.12-deltas.json 的 targetSha256 与完整包一致，将 starterDeltas 字段并入最新版本清单。0.4.5 客户端会忽略这个新字段。先核对各增量包能还原出完全相同的签名文件，再更新清单。应用不从增量包读取路径，也不执行其中的内容。
 
 独立测试会联网下载约 260 MB，检查损坏修复、离线复用和存档保留。
 
     classes=$(mktemp -d)
     javac -d "$classes" scripts/Verify.java shared/src/main/java/cn/songxu/download/*.java FCL/src/main/java/com/tungsten/fcl/activity/VerityMods.java FCL/src/main/java/com/tungsten/fcl/activity/ResourcePool.java
     java -cp "$classes" Verify
+
+## 独立更新启动组件
+
+保留原版签名组件和配套的 Starter/build/generated/engine/java/cn/songxu/start/EngineInfo.java。为新的兼容组件递增版本号和版本名。保持底座接口、清单、资源标识和签名兼容。自建渠道要在构建底座前把 EngineChannel.kt 的公钥换成自己的 P-256 公钥，私钥仅保存在发布机。
+
+    python3 -B scripts/engine-channel.py base.apk base-EngineInfo.java target.apk target-EngineInfo.java "$VERITY_CHANNEL_KEY" 0.4.12.json
+
+按底座版本生成清单。先将新分块按摘要上传到 verity/parts/v1/，再将签名清单上传到 verity/channel/v1/0.4.12.json，禁用清单缓存。原版和目标相同会生成初始清单。客户端验证签名和分块，复用原版中相同的数据，并校验合并后的整包、应用身份和签名。新底座仍从 latest.json 发布。

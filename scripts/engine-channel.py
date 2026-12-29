@@ -1,0 +1,56 @@
+"""Sign a component release. Keys are local only. No upload is performed here."""
+from pathlib import Path
+import base64,hashlib,json,re,subprocess,sys,zipfile
+
+host,host_index,target,target_index,key,out=map(Path,sys.argv[1:])
+def run(*cmd,data=None):
+    return subprocess.check_output(list(map(str,cmd)),input=data)
+def sha(data):return hashlib.sha256(data).hexdigest()
+def b64(data):return base64.b64encode(data).decode()
+def inspect(apk,index):
+    pkg=run('aapt','dump','badging',apk).decode()
+    name,code,version=re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([0-9.]+)'",pkg,re.M).groups()
+    assert name=='cn.songxu.verity.debug' and "native-code: 'arm64-v8a'" in pkg and 'application-debuggable' not in pkg
+    cert=re.findall('certificate SHA-256 digest: ([0-9a-f]{64})',run('apksigner','verify','--print-certs',apk).decode())
+    assert len(cert)==1
+    raw=apk.read_bytes()
+    text=index.read_text()
+    assert 'VERSION = "'+version+'"' in text and 'DIGEST = "'+sha(raw)+'"' in text
+    def rows(name):
+        return re.findall(r'"(\S+) (\d+) ([0-9a-f]{64})"',text.split(name+' = {')[1].split('};')[0])
+    offsets={}
+    blocks=[]
+    pos=0
+    for label,n,digest in rows('PARTS'):
+        n=int(n)
+        assert 0<n<=524288 and sha(raw[pos:pos+n])==digest
+        offsets[digest]=pos
+        blocks.append([n,digest])
+        pos+=n
+    assert pos==len(raw)
+    with zipfile.ZipFile(apk) as z:
+        fixed=sha(z.read('lib/arm64-v8a/libunpack200.so'))
+        libs=[]
+        for file,n,digest in rows('LIBS'):
+            buf=z.read('lib/arm64-v8a/'+file)
+            assert len(buf)==int(n) and sha(buf)==digest
+            libs.append([file,int(n),digest])
+        assert len(libs)>10
+    permission=set(l for l in run('aapt','dump','permissions',apk).decode().splitlines() if 'permission' in l)
+    return dict(version=version,code=int(code),size=pos,digest=sha(raw),blocks=blocks,libs=libs),offsets,cert,fixed,permission
+
+old,offsets,cert,fixed,permissions=inspect(host,host_index)
+new,_,newcert,newfixed,newpermissions=inspect(target,target_index)
+assert cert==newcert and fixed==newfixed and newpermissions<=permissions
+assert (old==new or (new['code']>old['code'] and new['version']!=old['version']))
+new.update(format=1,shell=old['version'],base=old['digest'],package='cn.songxu.verity.debug',abi='arm64-v8a')
+for block in new['blocks']:block.append(offsets.get(block[1],-1))
+body=json.dumps(new,separators=(',',':'),sort_keys=True).encode()
+public=run('openssl','ec','-in',key,'-pubout','-outform','DER')
+src=Path(__file__).resolve().parents[1]/'shared/src/main/kotlin/cn/songxu/download/EngineChannel.kt'
+assert '"'+b64(public)+'"' in src.read_text()
+sig=run('openssl','dgst','-sha256','-sign',key,data=body)
+encoded=json.dumps(dict(body=b64(body),signature=b64(sig)),separators=(',',':')).encode()
+assert len(encoded)<65536
+out.write_bytes(encoded)
+print('shell',old['version'],'engine',new['version'],'blocks',len(new['blocks']),'changed bytes',sum(b[0] for b in new['blocks'] if b[2]<0))

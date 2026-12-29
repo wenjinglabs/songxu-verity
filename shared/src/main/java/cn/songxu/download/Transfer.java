@@ -37,6 +37,7 @@ public final class Transfer {
         public final String name;
         public final long size;
         public volatile long bytes;
+        long verified;
         public volatile boolean started, ready;
 
         Component(String name, long size) { this.name=name; this.size=size; }
