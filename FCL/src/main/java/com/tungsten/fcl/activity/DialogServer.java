@@ -72,6 +72,28 @@ final class DialogServer extends NanoHTTPD {
             if (notify!=null) notify.run();
             return newFixedLengthResponse(Response.Status.OK,MIME_PLAINTEXT,"ok");
         }
+        if (uri.startsWith("/v1/world/cue/")) {
+            LocalDialogue.Line line = switch (uri.substring("/v1/world/cue/".length())) {
+                case "burn" -> new LocalDialogue.Line("好烫！", "IT BURNS");
+                case "escape" -> new LocalDialogue.Line("快把我救出去！", "GET ME OUT OF HERE");
+                case "help" -> new LocalDialogue.Line("救我，好烫！", "HELP ME IT BURNS");
+                case "fire" -> new LocalDialogue.Line("啊，烫死了！", "AGH IT BURNS");
+                case "cry" -> new LocalDialogue.Line("啊！", "AGH");
+                case "gone" -> new LocalDialogue.Line("喂，怎么就让我这样消失了？", "Ayo chat why u lettin me despawn like that");
+                case "scream" -> new LocalDialogue.Line("啊啊啊！", "AAAAAAAAHHH");
+                case "dark" -> new LocalDialogue.Line("黑暗……消失了。谢谢你。", "The darkness... it's gone. Thank you.");
+                case "alone" -> new LocalDialogue.Line("只剩我了……你去哪了？", "I'm alone... where did you go?");
+                case "hurt" -> new LocalDialogue.Line("哎哟！", "Ouch");
+                case "stop" -> new LocalDialogue.Line("别这么做！", "DO NOT DO THAT!");
+                case "boom" -> new LocalDialogue.Line("喂，你怎么让我炸了？", "Ayo chat why u let me explode");
+                case "trap" -> new LocalDialogue.Line("你可困不住我，小老弟。", "You can't trap me lil bro.");
+                default -> null;
+            };
+            if (line == null) return reject(Response.Status.BAD_REQUEST);
+            var listener = onReply;
+            if (inWorld && listener != null) listener.accept(line);
+            return newFixedLengthResponse(Response.Status.OK,MIME_PLAINTEXT,"ok");
+        }
         if (!"/v1/chat/completions".equals(uri)) return reject(Response.Status.FORBIDDEN);
         JsonArray messages;
         try {

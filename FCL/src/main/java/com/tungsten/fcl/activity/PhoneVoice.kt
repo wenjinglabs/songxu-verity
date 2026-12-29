@@ -48,6 +48,11 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     private var requestedAuto=false
     private var failed by mutableStateOf(false)
     private val called=prefs.getBoolean("called",false)
+    private data class Pending(val line:LocalDialogue.Line, val at:Long)
+    private val pending=ArrayDeque<Pending>() // UI thread only
+    @Volatile private var queued=false
+    private var delivering=false
+    private var lastReceived:Pending?=null
     private val hideCaption=Runnable { caption="" }
     private val startWhenStable=Runnable { if(canStart()) startLoop() }
     private var dead=false
@@ -123,6 +128,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                             if(running || (automatic && !failed && hasMic() && files.installed() && server.inWorld)) {
                                 disableAuto()
                             } else {
+                                if(delivering) stopLoop()
                                 open=true
                                 syncLoop()
                                 if(!ready && files.installed()) install()
@@ -139,6 +145,8 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 }
             }
             host.addContentView(view,FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        }
+        if(showButton || read) {
             // Separate, non-clickable subtitle layer leaves the camera controls available.
             val subtitles=ComposeView(host).apply {
                 setContent {
@@ -157,20 +165,53 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
             val bounds=FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
             bounds.topMargin=(host.resources.displayMetrics.density*54).toInt()
             host.addContentView(subtitles,bounds)
-            server.onWorldChanged=Runnable { ui.post { if(!dead) syncLoop() } }
         }
-        if(read) server.onReply=java.util.function.Consumer { line ->
-            ui.post {
-                if(foreground && !dead && !open && !running && ChatSession.server===server) {
-                    if(ready) speak(line)
-                    else if(files.installed()) install(line)
-                }
+        server.onWorldChanged=Runnable {
+            val entered=server.inWorld
+            ui.post { if(!dead) { if(!entered) stopLoop() else syncLoop() } }
+        }
+        if(read) server.onReply=java.util.function.Consumer { line -> ui.post { receive(line) } }
+    }
+
+    private fun receive(line:LocalDialogue.Line) {
+        if(!foreground || dead || open || !server.inWorld || ChatSession.server!==server ||
+            line.speech().isBlank() || (!ready && !files.installed())) return
+        val now=SystemClock.elapsedRealtime()
+        val last=lastReceived
+        if(last!=null && last.line==line && now-last.at<2000) return
+        val entry=Pending(line,now)
+        lastReceived=entry
+        if(pending.size>=3) pending.removeFirst()
+        pending.addLast(entry)
+        queued=true
+        if(!ready) install() else if(!running) syncLoop()
+    }
+
+    // Called only before opening AudioRecord or when the hands-free loop is stopped.
+    private fun playPending():Boolean {
+        if(delivering) return true
+        if(!ready || !foreground || !focused || !playing || open || dead || !server.inWorld ||
+            listening || ChatSession.server!==server) return false
+        while(pending.isNotEmpty()) {
+            val entry=pending.removeFirst()
+            queued=pending.isNotEmpty()
+            if(SystemClock.elapsedRealtime()-entry.at>20000) continue
+            delivering=true
+            ui.removeCallbacks(hideCaption)
+            caption=entry.line.subtitle()
+            speak(entry.line) { ok ->
+                delivering=false
+                status=""
+                ui.postDelayed(hideCaption, if(ok) 2000L else 5500L)
+                if(running) listenAgain(350) else syncLoop()
             }
+            return true
         }
+        return false
     }
 
     fun inWorld(value:Boolean) {
-        if(showButton && playing!=value) {
+        if(playing!=value) {
             playing=value
             syncLoop()
         }
@@ -215,16 +256,21 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     private fun syncLoop() {
         ui.removeCallbacks(startWhenStable)
         if(!canStart()) {
-            if(running) stopLoop()
+            if(running || (delivering && (!playing || !focused || !foreground || !server.inWorld))) stopLoop()
+            else if(queued && !delivering) playPending()
             return
         }
-        if(!running) ui.postDelayed(startWhenStable,350)
+        if(!running && !delivering) ui.postDelayed(startWhenStable,350)
     }
 
     private fun stopLoop() {
         ui.removeCallbacks(startWhenStable)
         ui.removeCallbacks(hideCaption)
         running=false
+        pending.clear()
+        lastReceived=null
+        queued=false
+        delivering=false
         cancelTurn()
         status=""
         caption=""
@@ -247,7 +293,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         status="准备听你说话…"
         ui.postDelayed({
             if(id==turn && running) {
-                if(canStart()) captureNext(id) else stopLoop()
+                if(!canStart()) stopLoop() else if(!playPending()) captureNext(id)
             }
         },delay)
     }
@@ -264,6 +310,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     decoding={ui.post { if(turn==id) status="正在听写…" }},
                     idle={unload.run()},
                     pressure={trimRequested},
+                    yieldToSpeech={queued},
                     recognize={pcm,n-> transcribe(pcm,n,true)}
                 )
             }
@@ -321,7 +368,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         ui.removeCallbacksAndMessages(null)
     }
 
-    private fun install(first:LocalDialogue.Line?=null) {
+    private fun install() {
         if(job!=null || dead || ready || Transfer.current().active) return
         val active=Transfer.begin("检查语音包")
         job=active
@@ -346,7 +393,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     failed=true
                     status="语音准备失败，点「语音」重试"
                 }
-                if(ok && foreground && turn==id && read && !automatic) (if(open) answer else first)?.let { speak(it) }
+                if(ok && foreground && turn==id && read && open && !automatic) answer?.let { speak(it) }
             }
         }
     }
@@ -363,7 +410,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     }
 
     private fun speak(line:LocalDialogue.Line, finished:((Boolean)->Unit)?=null) {
-        if(!foreground || dead || listening || !ready || line.speech().isBlank()) return
+        if(!foreground || dead || listening || !ready || line.speech().isBlank()) { finished?.invoke(false); return }
         val id=++turn
         hint="黄豆正在准备回答…"
         if(running) status="黄豆在想…"

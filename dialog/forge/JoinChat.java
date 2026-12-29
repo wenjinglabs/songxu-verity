@@ -3,6 +3,9 @@ package cn.songxu.verity;
 import java.util.Locale;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ServerChatEvent;
@@ -28,6 +31,29 @@ public final class JoinChat {
                 && "sx-local".equals(VerityConfig.AI_MODEL.get())
                 && VerityConfig.AI_ENDPOINT.get().startsWith("http://127.0.0.1:")
                 && VerityConfig.API_KEY.get().startsWith("sxlocal_");
+    }
+
+    private boolean firstChat;
+    private int ticks;
+
+    @SubscribeEvent
+    public void stopped(ServerStoppedEvent event) {
+        firstChat = false;
+        ticks = 0;
+    }
+
+    // Advance only the first opportunity. The original mod continues to decide
+    // whether it is safe to talk, who is nearby, and when to talk again.
+    @SubscribeEvent
+    public void companion(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || firstChat || ++ticks < 20) return;
+        ticks = 0;
+        if (!enabled() || !VerityState.hasSpawned) return;
+        var actor = VerityState.verityEntity;
+        if (actor == null || actor.m_213877_() || !(actor.m_9236_() instanceof ServerLevel level)
+                || level.m_45930_(actor,32.0) == null) return;
+        firstChat = true;
+        VerityState.idleChatTimer = Math.min(600,VerityState.idleChatTimer);
     }
 
     @SubscribeEvent(priority=EventPriority.LOWEST)

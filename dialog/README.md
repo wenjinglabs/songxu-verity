@@ -6,9 +6,9 @@
 
 ## 单人世界适配
 
-游戏版号由已安装的 Verity JE 和 FCL 固定。用 emd 核实 Minecraft 1.20.1 对应 Java 17。Forge 47.3.19 使用设备安装的版本，和 emd 的最新版分开。该旧版没有对应的 emd 预设。独立模块只使用 Forge 事件与 Verity 的公开方法。首次在本机单人世界时提示输入方法，未开箱时调用 Verity 自带的文字回复流程；角色现身或已在背包时交回原模组处理。不会改动上游模组包。
+游戏版号由已安装的 Verity JE 和 FCL 固定。用 emd 核实 Minecraft 1.20.1 对应 Java 17。Forge 47.3.19 使用设备安装的版本，和 emd 的最新版分开。该旧版没有对应的 emd 预设。独立模块使用 Forge 事件和客户端 Mixin。首次在本机单人世界时提示输入方法，未开箱时调用 Verity 自带的文字回复流程；角色现身或已在背包时交回原模组处理。不会改动上游模组包。
 
-APK 内的 songxu-dialog.jar 只包含本项目 JoinChat、WorldVoice 类和描述文件。构建时以已安装的官方模组、Forge 和 Minecraft 的相同版本库作为编译依赖，不要将它们打入 jar。把游戏目录下的 Verity 6.0.0、Forge universal 与 client、srg client、eventbus、fmlcore、fmlloader、javafmllanguage、forgespi、mergetool-api、brigadier、authlib、guava、gson、datafixerupper、slf4j-api 等依赖放到同一临时目录，再运行
+APK 内的 songxu-dialog.jar 只包含本项目 JoinChat、WorldVoice、StoryVoice 类及描述文件。构建时以已安装的官方模组、Forge 和 Minecraft 的相同版本库作为编译依赖，不要将它们打入 jar。把游戏目录下的 Verity 6.0.0、Forge universal 与 client、srg client、Mixin 0.8.5、eventbus、fmlcore、fmlloader、javafmllanguage、forgespi、mergetool-api、brigadier、authlib、guava、gson、datafixerupper、slf4j-api 等依赖放到同一临时目录，再运行
 
     bash dialog/forge/build.sh /path/to/dependencies
 
@@ -18,7 +18,7 @@ APK 内的 songxu-dialog.jar 只包含本项目 JoinChat、WorldVoice 类和描�
 
 ## 手机语音
 
-从本机已校验的 Verity 6.0.0 模组读取 assets/verity/tts/piper.zip，单独核对 SHA-256，使用 Ryan 英文模型。中文显示和英语发音分别来自 verity-lines.txt 和 verity-english.txt，按话题与序号对应。说话时只在内存里保留当前录音。手动听写确认发送后交给本地 DialogServer。免提须另行同意，停顿后在设备上自动处理。WorldVoice 通过带本次会话凭证的本机回环请求报告 Forge 登录和退出事件，只传递世界状态。只有窗口处于前台、正在操控角色且已经进入世界时才自动监听。说话结束后释放录音设备，朗读结束后再恢复监听。
+从本机已校验的 Verity 6.0.0 模组读取 assets/verity/tts/piper.zip，单独核对 SHA-256，使用 Ryan 英文模型。中文显示和英语发音分别来自 verity-lines.txt 和 verity-english.txt，按话题与序号对应。说话时只在内存里保留当前录音。手动听写确认发送后交给本地 DialogServer。免提须另行同意，停顿后在设备上自动处理。WorldVoice 通过带本次会话凭证的本机回环请求报告 Forge 登录、退出和预先列出的剧情事件编号。只有窗口处于前台、正在操控角色且已经进入世界时才自动监听。说话结束后释放录音设备，朗读结束后再恢复监听。
 
 可选下载使用启动组件内的 voice-parts.txt 校验压缩分块和解压后的文件。第三方许可见 assets/voice-notices.txt、assets/COPYING.txt。语音包无需放进安装包。若需要自己构建，在 Android 项目根目录执行以下命令。需要 Android NDK 27，发布自己的分块时请配置自己的下载域名并同步新索引。
 
@@ -55,3 +55,9 @@ LightTick 在每帧光束更新后检查是否需要重算区段。连续样本�
 DemonDraw 根据镜头距离选择网格。在普通视野下，靠近至 24、12、6 格时依次提高精度，远离至 6.5、13、26 格后才切换至更低一档，防止边界反复切换。放大视野内的角色时等效距离缩短。近景、打开界面、生成期间或格式不符时沿用原网格。每个网格缓存只启动一个低优先级线程，按骨骼收缩短边，锁定边界并检查三角形朝向与纹理接缝。所有骨骼准备好后同时生效，退出世界释放。三档额外网格数据约 2.2 MB，来源是运行时已加载的模型。
 
 调试时可分别用 JVM 参数 `-Dsongxu.disableSphereCache=true` 和 `-Dsongxu.disableDemonLod=true` 恢复对应的原始渲染路径。用相同视角对照近景表情和牙齿、变身、远近切换与望远镜，帧率以设备实测为准。
+
+## 0.4.23 主动搭话和剧情声音
+
+本地单人世界第一次在黄豆附近发现玩家时，把剩余的空闲聊天计时器限制在 600 个游戏刻内。后续沿用模组自己的条件和间隔。StoryVoice 仅匹配 Verity 6.0.0 的 13 条固定事件，在原生朗读关闭且本地会话生效时传递事件编号。普通聊天只走 DialogServer，避免重复发声。不会转交任意网络消息。
+
+PhoneVoice 在当前世界的前台会话内最多暂存三句，过滤两秒内相邻重复以及等待超过二十秒的台词。玩家正在讲话时优先听完并回复。空闲时释放录音器再播报，结束后延迟 350 毫秒恢复免提。切后台、关麦和离开世界清空待播队列。

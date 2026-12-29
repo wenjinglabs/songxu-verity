@@ -16,11 +16,17 @@ final class PlayOptions {
         "", "请用温柔、耐心的语气和我说话。", "请用轻快活泼的语气和我说话，偶尔开个玩笑。"
     };
 
-    static void apply(File root, File files, Map<String, ?> prefs) throws IOException {
-        apply(root, files, prefs, 1080, 600, 3, true);
+    static final String RESOLUTION = "render_height";
+    static int resolution(Map<String, ?> prefs) {
+        Object value = prefs.get(RESOLUTION);
+        return Integer.valueOf(540).equals(value) ? 540 : Integer.valueOf(720).equals(value) ? 720 : 1080;
     }
 
-    static void apply(File root, File files, Map<String, ?> prefs, int shortSide, int target, int distance, boolean highRefresh) throws IOException {
+    static void apply(File root, File files, Map<String, ?> prefs) throws IOException {
+        apply(root, files, prefs, 1080, 3, true);
+    }
+
+    static void apply(File root, File files, Map<String, ?> prefs, int shortSide, int distance, boolean highRefresh) throws IOException {
         Path options = new File(root, "options.txt").toPath();
         List<String> lines = read(options);
         if (!Boolean.FALSE.equals(prefs.get("large_gui"))) {
@@ -51,7 +57,7 @@ final class PlayOptions {
             if (prefs.containsKey("opacity")) obj.addProperty("controlsOpacity", (int) prefs.get("opacity"));
             obj.addProperty("requestMaxRefreshRate", highRefresh);
             obj.addProperty("forceResolution", false);
-            obj.addProperty("windowScale", Math.min(1.0, (double) target / Math.max(1, shortSide)));
+            obj.addProperty("windowScale", Math.min(1.0, (double) resolution(prefs) / Math.max(1, shortSide)));
             save(menu, java.util.Collections.singletonList(obj.toString()));
         }
 

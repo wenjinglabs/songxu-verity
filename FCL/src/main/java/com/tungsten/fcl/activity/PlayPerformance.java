@@ -4,20 +4,20 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import org.lwjgl.glfw.CallbackBridge;
 
-/** Launcher defaults are chosen at launch. Adaptive changes never write the player's files. */
+
+/** Launcher defaults are chosen at launch. The graphics tier is independent of resolution. */
 public final class PlayPerformance {
     public static final String VERSION = "Verity-6.0.0";
-    private static final int[] TARGET = {400, 480, 600, 720};
     private static final int[] DISTANCE = {2, 3, 4, 6};
     private static final int[] MAX_HEAP = {1280, 1792, 2304, 3072};
     private static final int MIB = 1024 * 1024;
-    final int height, distance, heap;
+    final int distance, heap;
+    private final boolean compact;
     final boolean highRefresh;
 
     private PlayPerformance(int tier, int heap, boolean highRefresh) {
-        height = TARGET[tier];
+        compact = tier <= 1;
         distance = DISTANCE[tier];
         this.heap = heap;
         this.highRefresh = highRefresh;
@@ -49,7 +49,7 @@ public final class PlayPerformance {
         return new PlayPerformance(tier, heap, tier >= 2 && !warm);
     }
 
-    public static boolean compactEffects(Context context) { return read(context).height <= 480; }
+    public static boolean compactEffects(Context context) { return read(context).compact; }
 
     public static int heapMiB(Context context) {
         return read(context).heap;
@@ -60,65 +60,25 @@ public final class PlayPerformance {
         catch (RuntimeException unsupported) { return PowerManager.THERMAL_STATUS_NONE; }
     }
 
-    /** Count presented TextureView frames. The native FPS counter resets on read and belongs to the HUD. */
-    static final class Adaptive {
+    /** Limit high-refresh requests when hot. Never resize the user's framebuffer. */
+    static final class ThermalMonitor {
         private final PowerManager power;
-        private final double original;
-        private double current;
-        private int frames, slow, fast, warm;
-        private long start, cooldown;
+        private long nextCheck;
         private boolean hot;
-        private boolean manual;
 
-        Adaptive(Context context, double scale) {
+        ThermalMonitor(Context context) {
             power = context.getSystemService(PowerManager.class);
-            original = current = scale;
         }
 
-        void reset() {
-            frames = slow = fast = warm = 0;
-            start = 0;
-        }
-
+        void reset() { nextCheck = 0; }
         boolean hot() { return hot; }
-
-        // Only called on the UI thread. Never measure loading screens, pauses or background time.
-        double frame(double scale, int shortSide, boolean active) {
-            if (Math.abs(scale - current) > 0.0001) manual = true;
-            if (!active || !CallbackBridge.isGrabbing() || shortSide <= 0) {
-                if (start != 0) reset();
-                return scale;
-            }
+        boolean changed() {
             long now = SystemClock.uptimeMillis();
-            if (start == 0 || now - start > 4000) {
-                reset();
-                start = now;
-                return scale;
-            }
-            ++frames;
-            long elapsed = now - start;
-            if (elapsed < 2000) return scale;
-            double fps = frames * 1000.0 / elapsed;
-            start = now;
-            frames = 0;
-            int status = thermal(power);
-            boolean heating = status >= PowerManager.THERMAL_STATUS_MODERATE;
-            if (heating) hot = true;
-            else if (status <= PowerManager.THERMAL_STATUS_LIGHT) hot = false;
-            if (manual || now < cooldown) return scale;
-            slow = fps < 24 ? slow + 1 : 0;
-            fast = fps >= 36 && !hot ? fast + 1 : 0;
-            warm = heating ? warm + 1 : 0;
-            double floor = Math.min(original, 360.0 / shortSide);
-            double next = current;
-            if (status >= PowerManager.THERMAL_STATUS_SEVERE) next = floor;
-            else if (slow >= 3 || warm >= 3) next = Math.max(floor, current - 60.0 / shortSide);
-            else if (fast >= 15) next = Math.min(original, current + 60.0 / shortSide);
-            if (Math.abs(next - current) * shortSide < 1) return scale;
-            cooldown = now + (next < current ? 10000 : 6000);
-            current = next;
-            reset();
-            return current;
+            if (now < nextCheck) return false;
+            nextCheck = now + 2000;
+            boolean wasHot = hot;
+            hot = thermal(power) >= PowerManager.THERMAL_STATUS_MODERATE;
+            return wasHot != hot;
         }
     }
 }

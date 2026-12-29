@@ -113,7 +113,26 @@ internal fun PlaySettings(host: MainActivity) {
     val prefs = remember { host.getSharedPreferences("play_options", 0) }
     val colors = NexioTheme.colorScheme
     val choice = LocalAppearance.current.choice
+    var resolution by remember { mutableIntStateOf(PlayOptions.resolution(prefs.all)) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (choosing) OverlayDialog(show=true, title="游戏分辨率", onDismissRequest={ choosing=false }) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            NexioText("下次进游戏生效，最高不超过屏幕分辨率。", style=NexioTheme.textStyles.footnote1)
+            for ((height, label) in listOf(1080 to "清晰 · 默认", 720 to "均衡", 540 to "流畅")) {
+                BasicComponent(title="${height}p　$label", onClick={
+                    resolution=height
+                    prefs.edit().putInt(PlayOptions.RESOLUTION, height).apply()
+                    choosing=false
+                }, endActions={
+                    if (resolution == height) Image(NexioIcons.Ok, "已选择", Modifier.size(24.dp),
+                        colorFilter=ColorFilter.tint(colors.primary))
+                })
+            }
+        }
+    }
     Card(Modifier.fillMaxWidth()) {
+        ArrowPreference(title="游戏分辨率", summary="${resolution}p · 下次进游戏生效",
+            onClick={ choosing=true })
         var large by remember { mutableStateOf(prefs.getBoolean("large_gui",true)) }
         SwitchPreference(title="放大游戏界面", summary="菜单、聊天和物品栏一起放大，下次进游戏生效。",
             checked=large, onCheckedChange={ large=it; prefs.edit().putBoolean("large_gui",it).apply() })
@@ -158,7 +177,7 @@ internal fun ChatSettings(host: MainActivity) {
                 checked=mic, onCheckedChange={ mic=it; setOption("voice_button",it) })
             if(mic && handsFree) SwitchPreference(title="进入世界自动开麦", summary="说完自动回复。关闭后可在游戏里点「语音」重新开启。",
                 checked=handsFree, onCheckedChange={ if(!it) setOption("hands_free",false) })
-            SwitchPreference(title="朗读 Verity 的回复", summary="先在游戏里点「语音」准备语音包。黄豆说英语，字幕显示中文。",
+            SwitchPreference(title="播放 Verity 的声音", summary="准备好语音包后，黄豆会主动搭话，用英语说话并显示中文字幕。",
                 checked=read, onCheckedChange={ read=it; prefs.edit().putBoolean("read_aloud",it).apply() })
         }
         if (chat) SwitchPreference(title="叫名字才回复", summary="免提时先说「黄豆」，打字聊天时带上 Verity。",

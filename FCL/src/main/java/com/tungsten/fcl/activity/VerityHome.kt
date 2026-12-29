@@ -386,7 +386,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                     val perf = PlayPerformance.read(host)
                                     val screen = host.resources.displayMetrics
                                     PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all,
-                                        minOf(screen.widthPixels, screen.heightPixels), perf.height, perf.distance, perf.highRefresh)
+                                        minOf(screen.widthPixels, screen.heightPixels), perf.distance, perf.highRefresh)
                                 }
                                 ready=true
                                 mods.finish()

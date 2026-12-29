@@ -50,7 +50,7 @@ import java.util.logging.Level;
 public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextureListener {
 
     private TextureView textureView;
-    private PlayPerformance.Adaptive adaptive;
+    private PlayPerformance.ThermalMonitor thermalMonitor;
     private boolean resumedForPlay;
     private PhoneVoice voice;
 
@@ -134,7 +134,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         menu.setup(this, fclBridge);
         GameService.start(this);
         if (menuType == MenuType.GAME && getIntent().getBooleanExtra("ADAPT_VERITY", false)) {
-            adaptive = new PlayPerformance.Adaptive(this, fclBridge.getScaleFactor());
+            thermalMonitor = new PlayPerformance.ThermalMonitor(this);
             cn.songxu.download.ArtStore.INSTANCE.releaseForGame();
         }
         textureView = findViewById(R.id.texture_view);
@@ -147,7 +147,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
         addContentView(menu.getLayout(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        if (adaptive != null) voice = PhoneVoice.attach(this);
+        if (thermalMonitor != null) voice = PhoneVoice.attach(this);
         applyMaxRefreshRatePolicy();
         DisplayManager displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager != null) {
@@ -268,7 +268,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     }
 
     private boolean isMaxRefreshRateEnabled() {
-        return menu instanceof GameMenu && (adaptive == null || !adaptive.hot())
+        return menu instanceof GameMenu && (thermalMonitor == null || !thermalMonitor.hot())
                 && ((GameMenu) menu).getMenuSetting().isRequestMaxRefreshRate();
     }
 
@@ -395,7 +395,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (voice != null) voice.inWorld(false);
         fclBridge.setSurfaceDestroyed(true);
         gameSurface = null;
-        if (adaptive != null) adaptive.reset();
+        if (thermalMonitor != null) thermalMonitor.reset();
         if (SdlBridge.getSdlEnabled() && SDLActivity.getSDLSurface() != null) {
             SDLActivity.getSDLSurface().surfaceDestroyed();
         }
@@ -409,18 +409,8 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (menuType == MenuType.GAME) {
             if (voice != null) voice.inWorld(CallbackBridge.isGrabbing());
             ((GameMenu) menu).captureMagnifierFrame();
-            if (adaptive != null && gameSurface != null && textureView.isAvailable()) {
-                int w = textureView.getWidth(), h = textureView.getHeight();
-                boolean wasHot = adaptive.hot();
-                double scale = fclBridge.getScaleFactor();
-                double next = adaptive.frame(scale, Math.min(w, h),
-                        resumedForPlay && hasWindowFocus() && !FCLBridge.FORCE_RESOLUTION);
-                if (wasHot != adaptive.hot()) applyMaxRefreshRatePolicy();
-                if (next != scale) {
-                    // Reuse the same safe-area, input, GLFW and SDL sizing path as rotation.
-                    fclBridge.setScaleFactor(next);
-                    onSurfaceTextureSizeChanged(surfaceTexture, w, h);
-                }
+            if (thermalMonitor != null && resumedForPlay && hasWindowFocus() && thermalMonitor.changed()) {
+                applyMaxRefreshRatePolicy();
             }
         }
         if (output == 1) {
@@ -436,7 +426,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     protected void onPause() {
         resumedForPlay = false;
         if (voice != null) voice.pause();
-        if (adaptive != null) adaptive.reset();
+        if (thermalMonitor != null) thermalMonitor.reset();
         if (menu != null) {
             menu.onPause();
         }

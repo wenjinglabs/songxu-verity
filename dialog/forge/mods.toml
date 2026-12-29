@@ -3,9 +3,9 @@ loaderVersion="[47,48)"
 license="GPL-3.0-or-later"
 [[mods]]
 modId="songxudialog"
-version="1.0.0"
+version="1.1.0"
 displayName="嵩序对话"
-description="本机对话与进出世界状态"
+description="本机对话、主动搭话与剧情语音"
 [[dependencies.songxudialog]]
 modId="verity"
 mandatory=true

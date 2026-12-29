@@ -17,7 +17,8 @@ internal object HandsFreeCapture {
 
     @SuppressLint("MissingPermission")
     fun capture(active:()->Boolean, listening:()->Unit, decoding:()->Unit,
-                idle:()->Unit, pressure:()->Boolean, recognize:(ShortArray,Int)->String?):String? {
+                idle:()->Unit, pressure:()->Boolean, yieldToSpeech:()->Boolean,
+                recognize:(ShortArray,Int)->String?):String? {
         val channel=AudioFormat.CHANNEL_IN_MONO
         val format=AudioFormat.ENCODING_PCM_16BIT
         val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,RATE,channel,format,
@@ -29,6 +30,7 @@ internal object HandsFreeCapture {
         var size=0
         var pos=0
         var streak=0
+        var quiet=0
         var voiced=0
         var silence=0
         var floor=75.0
@@ -64,6 +66,10 @@ internal object HandsFreeCapture {
                         floor+=0.055*(rms-floor)
                         streak=0
                     }
+                    // Yield the mic only between utterances. An empty result goes back through
+                    // the normal turn scheduler, after the recorder is released in finally.
+                    quiet=if(streak==0) minOf(12,quiet+1) else 0
+                    if(quiet>=12 && yieldToSpeech()) return ""
                     if(streak<4) continue
                     ring.copyInto(pcm,0,pos,PRE)
                     ring.copyInto(pcm,PRE-pos,0,pos)

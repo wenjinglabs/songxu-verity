@@ -13,13 +13,16 @@ class CheckPlayOptions {
         var chat = dir.resolve("config/verity-common.toml");
         PlayOptions.apply(root, root, Map.of());
         assert Files.readAllLines(options).contains("maxFps:260");
+        assert JsonParser.parseString(Files.readString(menu)).getAsJsonObject().get("windowScale").getAsDouble()==1.0;
+        assert PlayOptions.resolution(Map.of(PlayOptions.RESOLUTION,400))==1080;
         PlayOptions.apply(root, root, Map.of("called", true));
         assert Files.readString(chat).contains("requireVerity = true");
         Files.writeString(chat, "[AISettings]\nkey = \"preserved\"\n[Custom]\ncustomPersonality = \"\"\n[GeneralSettings]\nother = 1\n");
         Files.writeString(options, "lang:zh_cn\nmaxFps:50\n");
         Files.writeString(menu, "{\"extra\":true}");
         for (int i=0; i<3; i++) {
-            var p = Map.of("quality", i, "speed", i, "turn", 135, "opacity", 55,
+            int height = new int[]{540,720,1080}[i];
+            var p = Map.of(PlayOptions.RESOLUTION,height, "turn", 135, "opacity", 55,
                     "jump", true, "tone", i, "called", i==1);
             PlayOptions.apply(root, root, p);
             var text = Files.readString(chat);
@@ -33,7 +36,7 @@ class CheckPlayOptions {
             assert lines.contains("maxFps:260");
             assert lines.stream().filter(l -> l.startsWith("maxFps:")).count() == 1;
             var obj = JsonParser.parseString(Files.readString(menu)).getAsJsonObject();
-            assert obj.get("windowScale").getAsDouble()<1 && obj.get("requestMaxRefreshRate").getAsBoolean();
+            assert obj.get("windowScale").getAsDouble()==height/1080.0 && obj.get("requestMaxRefreshRate").getAsBoolean();
             assert obj.get("extra").getAsBoolean() && obj.get("controlsOpacity").getAsInt()==55;
             assert obj.get("mouseSensitivity").getAsDouble()==1.35;
         }
