@@ -60,15 +60,19 @@ public final class VerityMods {
         Item main = files[0];
         Transfer job=Transfer.current();
         try {
-            new cn.songxu.download.ParallelFile(new File(dir, main.name()), main.url(), main.bytes(), main.hash(),
-                percent -> report.accept(Math.min(99,percent)+"%")).download(false);
-        } catch (InterruptedException | java.util.concurrent.CancellationException e) {
-            throw e;
-        } catch (IOException unavailable) {
-            // Never abandon resumable blocks on ordinary interruptions.
-            if (!String.valueOf(unavailable.getMessage()).contains("Range mismatch, HTTP 200")) throw unavailable;
-            job.phase("下载 Verity","当前线路仅支持普通下载",main.bytes(),false);
-            ResourcePool.download(dir, new Item[]{main}, report);
+            downloadMain(dir, main, "https://dl.ggaag.com/verity/mods/6.0.0/verity-6.0.0.jar", report);
+        } catch (IOException mirrorFailure) {
+            job.check();
+            if (Thread.currentThread().isInterrupted() || String.valueOf(mirrorFailure.getMessage()).contains("ENOSPC"))
+                throw mirrorFailure;
+            job.phase("下载 Verity","已切换至 Modrinth 官方源",main.bytes(),false);
+            try {
+                downloadMain(dir, main, main.url(), report);
+            } catch (IOException unavailable) {
+                if (!String.valueOf(unavailable.getMessage()).contains("Range mismatch, HTTP 200")) throw unavailable;
+                job.phase("下载 Verity","当前线路仅支持普通下载",main.bytes(),false);
+                ResourcePool.download(dir, new Item[]{main}, report);
+            }
         }
         job.phase("下载模组配套文件","角色动画和对话设置",files[1].bytes()+files[2].bytes(),false);
         ResourcePool.download(dir, new Item[]{files[1],files[2]}, text -> report.accept("99%"));
@@ -96,5 +100,11 @@ public final class VerityMods {
                 out.write("lang:zh_cn\n");
             }
         }
+    }
+
+    // Both origins share the same resumable parts, archive index and pinned SHA-512.
+    private static void downloadMain(File dir, Item main, String url, Consumer<String> report) throws Exception {
+        new cn.songxu.download.ParallelFile(new File(dir, main.name()), url, main.bytes(), main.hash(),
+            percent -> report.accept(Math.min(99,percent)+"%")).download(false);
     }
 }

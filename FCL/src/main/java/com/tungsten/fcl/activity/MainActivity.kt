@@ -870,6 +870,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
      * 控制器未初始化时提示并晃动启动按钮
      */
     private fun launchVersion(versionId: String?) {
+        if (updates.blocksGame()) return
         if (versionId != VERITY_ID) return
         val selectedProfile = Profiles.getSelectedProfile()
         // 版本仓库仍在后台加载：此时无法校验版本，提示后中止
@@ -1021,6 +1022,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     private fun doLaunchVersion(profile: Profile, versionId: String?) {
+        if (updates.blocksGame()) return
         Versions.launch(this, profile, versionId)
     }
 

@@ -20,7 +20,7 @@ private const val MAX_MANIFEST = 16384
 internal data class AppPatch(val fromHash: String, val fromBytes: Long, val item: ResourcePool.Item)
 
 internal data class VerityRelease(val code: Int, val version: String, val item: ResourcePool.Item,
-                                  val patch: AppPatch? = null) {
+                                  val patch: AppPatch? = null, val required: Boolean = false) {
     val sizeMB get() = (item.bytes() + 999_999) / 1_000_000
 
     companion object {
@@ -53,12 +53,20 @@ internal data class VerityRelease(val code: Int, val version: String, val item: 
                 val name = "Verity-$digest.vdp"
                 AppPatch(from,length,ResourcePool.Item(name,bytes,"$ORIGIN/releases/$version/$name",digest))
             }
-            return VerityRelease(code.toInt(), version, ResourcePool.Item(filename, size, url, hash), patch)
+            return VerityRelease(code.toInt(), version, ResourcePool.Item(filename, size, url, hash), patch, json.opt("forceUpdate") == true)
         }
     }
 }
 
 internal object VerityUpdate {
+    // Compare against the installed APK, never the independently updated engine.
+    fun cachedRequirement(context: Context): VerityRelease? = runCatching {
+        val raw = context.getSharedPreferences("verity_updates", 0).getString("requiredRelease", null)
+            ?: return null
+        val pkg = context.packageManager.getPackageInfo(context.packageName,0)
+        VerityRelease.parse(raw, pkg.longVersionCode, pkg.versionName.orEmpty())?.takeIf { it.required }
+    }.getOrNull()
+
     fun latest(context: Context): VerityRelease? {
         val shell=context.packageManager.getPackageInfo(context.packageName,0)
         val connection = URL("${cn.songxu.download.EngineChannel.UPDATE_API}/latest.json").openConnection() as HttpsURLConnection
@@ -84,6 +92,8 @@ internal object VerityUpdate {
             val body=String(buffer, 0, length, Charsets.UTF_8)
             val release=VerityRelease.parse(body,shell.longVersionCode,shell.versionName.orEmpty())
             Premium.read(context,JSONObject(body))
+            context.getSharedPreferences("verity_updates", 0).edit()
+                .putString("requiredRelease", if (release?.required == true) body else null).apply()
             release
         } finally {
             connection.disconnect()

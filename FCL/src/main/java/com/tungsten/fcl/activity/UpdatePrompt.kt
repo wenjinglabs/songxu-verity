@@ -101,13 +101,22 @@ internal class UpdatePrompt(private val host: MainActivity) {
     }
 
     private var postponed = false
+    private val required get() = release?.required == true
+
+    fun blocksGame(): Boolean {
+        if (!required) return false
+        visible = true
+        return true
+    }
 
     // Join an in-flight home check. A slow update server must never prevent offline play.
     suspend fun beforePlay(): Boolean {
+        if (blocksGame()) return false
         if (postponed && lastCheck?.let { SystemClock.elapsedRealtime() - it < 30 * 60_000L } == true) return true
         if ((postponed || release == null) && stage != Stage.CHECKING) checkLatest(false)
         // Timeout only the wait. The Activity owns the check, even during game preparation.
         if (stage == Stage.CHECKING) withTimeoutOrNull(4000L) { work?.join() }
+        if (blocksGame()) return false
         if (stage == Stage.CHECKING) return !visible
         if (postponed) return true
         if (release != null && stage != Stage.ERROR) {
@@ -118,6 +127,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
     }
 
     fun dismiss() {
+        if (required) return
         if (release != null && visible) {
             postponed = true
             lastCheck = SystemClock.elapsedRealtime()
@@ -136,9 +146,9 @@ internal class UpdatePrompt(private val host: MainActivity) {
         postponed = false
         lastCheck = null
         returnedWithoutInstalling = false
-        visible = manual && !EngineChannel.supported(host)
+        release = VerityUpdate.cachedRequirement(host)
+        visible = required || (manual && !EngineChannel.supported(host))
         stage = Stage.CHECKING
-        release = null
         work = host.lifecycleScope.launch {
             try {
                 val next = runInterruptible(Dispatchers.IO) {
@@ -149,17 +159,17 @@ internal class UpdatePrompt(private val host: MainActivity) {
                         Thread.sleep(700)
                         VerityUpdate.latest(host)
                     }
-                    VerityUpdate.clean(host, result)
+                    runCatching { VerityUpdate.clean(host, result) }
                     result
                 }
                 lastCheck = SystemClock.elapsedRealtime()
+                release = next
                 if (next == null) {
                     stage = Stage.CURRENT
                     // The settings page shows both results together. An APK-only
                     // "up to date" dialog would cover a pending component.
                     if (EngineChannel.supported(host)) visible = false
                 } else {
-                    release = next
                     stage = Stage.OFFER
                     visible = true
                     if (VerityUpdate.wifi(host) || VerityUpdate.apk(host, next).exists()) {
@@ -169,8 +179,9 @@ internal class UpdatePrompt(private val host: MainActivity) {
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 lastCheck = null
-                error = "暂时检查不了安装包更新，请稍后重试。"
-                if (manual) visible=true
+                error = if (required) "暂时无法刷新，仍需更新至 ${release?.version}。可重试下载或重新检查。"
+                    else "暂时检查不了安装包更新，请稍后重试。"
+                if (manual || required) visible=true
                 stage = Stage.ERROR
             }
         }
@@ -331,9 +342,13 @@ internal class UpdatePrompt(private val host: MainActivity) {
     @Composable
     fun Dialog() {
         if (!visible) return
-        if (EngineChannel.supported(host) && (stage == Stage.CHECKING || stage == Stage.CURRENT)) return
+        if (!required && EngineChannel.supported(host) && (stage == Stage.CHECKING || stage == Stage.CURRENT)) return
         val next = release
-        val title = if (next == null) "检查更新" else "嵩序黄豆 " + next.version
+        val title = when {
+            next == null -> "检查更新"
+            next.required -> "需要更新至 " + next.version
+            else -> "嵩序黄豆 " + next.version
+        }
         val message = when (stage) {
             Stage.CHECKING -> "正在检查新版本…"
             Stage.CURRENT -> "应用 " + installed().versionName + " 已是最新版。"
@@ -355,6 +370,8 @@ internal class UpdatePrompt(private val host: MainActivity) {
         }
         OverlayDialog(show = true, title = title, onDismissRequest = ::dismiss) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (required) NexioText("当前版本需更新后才能进入游戏。请在系统安装页确认，原有存档会保留。",
+                    style = NexioTheme.textStyles.body2, color = NexioTheme.colorScheme.onSurface)
                 NexioText(message, style = NexioTheme.textStyles.body2, color = NexioTheme.colorScheme.onSurface)
                 if (stage == Stage.GETTING || stage == Stage.CHECKING || stage == Stage.VERIFYING)
                     LinearProgressIndicator(Modifier.fillMaxWidth(), if (stage == Stage.GETTING) percent / 100f else null)
@@ -367,7 +384,11 @@ internal class UpdatePrompt(private val host: MainActivity) {
                         else -> Unit
                     }
                 }, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColorsPrimary()) { NexioText(action) }
-                Button(::dismiss, Modifier.fillMaxWidth()) {
+                if (required) {
+                    if (action != null) FlatTextButton("重新检查", { checkLatest(true) },
+                        Modifier.fillMaxWidth(), textColor = NexioTheme.colorScheme.primary)
+                    Button({ host.finish() }, Modifier.fillMaxWidth()) { NexioText("退出启动器") }
+                } else Button(::dismiss, Modifier.fillMaxWidth()) {
                     NexioText(when (stage) {
                         Stage.CURRENT -> "知道了"
                         Stage.CHECKING, Stage.GETTING, Stage.VERIFYING -> "取消"
