@@ -27,7 +27,7 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
     if (ArtStore.playing.value) return
     val context=LocalContext.current.applicationContext
     val choice = LocalAppearance.current.choice
-    val custom = rememberSkinImage(choice.bannerFile)
+    val custom = rememberSkinImage(choice.activeBanner)
     val first = choice.scene(playing)
     val main by key(first) { ArtStore.scene(first).collectAsState() }
     val picture=custom ?: main.image
@@ -46,8 +46,8 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
             view.postInvalidateOnAnimation()
         }
     }
-    LaunchedEffect(context,first,online,custom,choice.bannerFile) {
-        if (choice.bannerFile.isNotEmpty() && custom == null) kotlinx.coroutines.delay(180)
+    LaunchedEffect(context,first,online,custom,choice.activeBanner) {
+        if (choice.activeBanner.isNotEmpty() && custom == null) kotlinx.coroutines.delay(180)
         if (custom == null) ArtStore.request(context,first,online)
     }
     Card(Modifier.fillMaxWidth()) {

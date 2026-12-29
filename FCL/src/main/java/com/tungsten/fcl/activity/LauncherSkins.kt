@@ -97,7 +97,7 @@ internal fun SkinOptions() {
             try {
                 val file=withContext(Dispatchers.IO) { SkinImages.importPhoto(ctx,uri,face) }
                 if (Premium.offer.available) prefs.choose(if (face) prefs.choice.copy(avatarFile=file)
-                    else prefs.choice.copy(bannerFile=file))
+                    else prefs.choice.copy(bannerFile=file, useAlbum=true))
                 else java.io.File(ctx.noBackupFilesDir,file).delete()
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {error="图片没能打开，请换一张试试。"}

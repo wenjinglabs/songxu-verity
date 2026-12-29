@@ -38,8 +38,11 @@ data class Appearance(
     val custom: Int = Style.Classic.accent.toArgb(),
     val avatar: Avatar = Avatar.Bean,
     val bannerFile: String = "",
-    val avatarFile: String = ""
+    val avatarFile: String = "",
+    val useAlbum: Boolean = true
 ) {
+    val activeBanner get() = if (useAlbum) bannerFile else ""
+
     fun scene(playing: Boolean) = when (cover) {
         Cover.First -> 0
         Cover.Second -> 1
@@ -94,7 +97,9 @@ class LauncherAppearance(host: ComponentActivity) {
             Style.entries.find { it.name == names.getOrNull(2) } ?: Style.Classic,
             names.getOrNull(3)?.toIntOrNull() ?: Style.Classic.accent.toArgb(),
             Avatar.entries.find { it.name == names.getOrNull(4) } ?: Avatar.Bean,
-            SkinImages.valid(names.getOrNull(5)), SkinImages.valid(names.getOrNull(6)))
+            SkinImages.valid(names.getOrNull(5)), SkinImages.valid(names.getOrNull(6)),
+            // Older choices always used the selected photo.
+            names.getOrNull(7) != "false")
     } catch (_: IOException) { Appearance() }
 
     fun refresh() { if (!saveFailed) choice = read() }
@@ -105,7 +110,7 @@ class LauncherAppearance(host: ComponentActivity) {
         saveFailed = try {
             val temp = File(file.parentFile, file.name + ".new")
             temp.writeText(listOf(value.mode.name, value.cover.name, value.style.name, value.custom,
-                value.avatar.name, value.bannerFile, value.avatarFile).joinToString(","))
+                value.avatar.name, value.bannerFile, value.avatarFile, value.useAlbum).joinToString(","))
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             SkinImages.discardOld(file.parentFile!!, previous, value)
             false

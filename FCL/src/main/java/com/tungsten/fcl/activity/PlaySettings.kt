@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.bottombar.BottomBarDefaults
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -31,28 +30,52 @@ import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 
-// Match the Nexio bottom bar. Keep room for the longest single-line Chinese label
-// at Nexio's 14sp size, including the outer inset and some space inside each slot.
 @Composable
-internal fun selectorWidth(labels: List<String>): Modifier {
-    val labelWidth = with(LocalDensity.current) { 14.sp.toDp() } * labels.maxOf { it.length }
-    val minimum = 8.dp + (labelWidth + 8.dp) * labels.size
-    return Modifier.fillMaxWidth().wrapContentWidth()
-        .widthIn(min = minimum)
-        .fillMaxWidth((BottomBarDefaults.TabWidthFraction * labels.size).coerceAtMost(1f))
+private fun AppearancePicker(
+    labels: List<String>,
+    shortLabels: List<String>,
+    selected: Int,
+    select: (Int) -> Unit
+) {
+    // Nexio uses equal slots and a single line at 14sp. Scale the glyph, not the entire string.
+    val glyph = with(LocalDensity.current) { 14.sp.toDp() }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val slot = (maxWidth - 8.dp) / labels.size
+        val compact = slot < glyph * labels.maxOf { it.length } + 24.dp
+        SegmentedControl(
+            options = if (compact) shortLabels else labels,
+            selectedIndex = selected,
+            onSelect = select,
+            backdrop = remember { emptyBackdrop() },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun CoverPicker() {
+    val prefs = LocalAppearance.current
+    val choice = prefs.choice
+    val album = if (choice.bannerFile.isNotEmpty()) listOf("相册") else emptyList()
+    AppearancePicker(
+        labels = Cover.entries.map { it.label } + album,
+        shortLabels = listOf("自动", "湖边", "书中") + album,
+        selected = if (choice.activeBanner.isNotEmpty()) Cover.entries.size else choice.cover.ordinal
+    ) { index ->
+        val cover = Cover.entries.getOrNull(index)
+        if (cover != null) prefs.choose(prefs.choice.copy(cover = cover, useAlbum = false))
+        else if (album.isNotEmpty() && index == Cover.entries.size) prefs.choose(prefs.choice.copy(useAlbum = true))
+    }
 }
 
 @Composable
 private fun BrightnessPicker() {
     val prefs = LocalAppearance.current
-    val labels = Brightness.entries.map { it.label }
-    SegmentedControl(
-        options=labels,
-        selectedIndex=prefs.choice.mode.ordinal,
-        onSelect={ index -> prefs.choose(prefs.choice.copy(mode=Brightness.entries[index])) },
-        backdrop=remember { emptyBackdrop() },
-        modifier=selectorWidth(labels)
-    )
+    AppearancePicker(
+        labels = Brightness.entries.map { it.label },
+        shortLabels = listOf("系统", "浅色", "深色"),
+        selected = prefs.choice.mode.ordinal
+    ) { index -> prefs.choose(prefs.choice.copy(mode = Brightness.entries[index])) }
 }
 
 @Composable
@@ -64,6 +87,7 @@ internal fun ThemeSettings() {
     var editing by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableIntStateOf(choice.custom) }
     JourneyArt(false)
+    CoverPicker()
     BrightnessPicker()
     SkinOptions()
     NexioText("主题颜色", style=NexioTheme.textStyles.title3, color=colors.onBackground)
@@ -100,14 +124,6 @@ internal fun ThemeSettings() {
             FlatTextButton("取消", { editing=false }, Modifier.fillMaxWidth(), textColor=colors.primary)
         }
     }
-    NexioText("页面插画", style=NexioTheme.textStyles.title3, color=colors.onBackground)
-    val covers = Cover.entries.map { it.label }
-    if (choice.bannerFile.isEmpty()) SegmentedControl(
-        options=covers, selectedIndex=choice.cover.ordinal,
-        onSelect={ index -> prefs.choose(prefs.choice.copy(cover=Cover.entries[index])) },
-        backdrop=remember { emptyBackdrop() }, modifier=selectorWidth(covers)
-    )
-    else NexioText("正在使用相册封面",style=NexioTheme.textStyles.body2,color=colors.onBackground)
     if (prefs.saveFailed) NexioText("没有保存成功，请腾出手机空间再选一次。", color=colors.error)
     FlatTextButton("恢复默认主题", { prefs.choose(Appearance()) }, Modifier.fillMaxWidth(), textColor=colors.primary)
 }
@@ -151,7 +167,7 @@ internal fun PlaySettings(host: MainActivity) {
         var large by remember { mutableStateOf(prefs.getBoolean("large_gui",true)) }
         SwitchPreference(title="放大游戏界面", summary="菜单、聊天和物品栏一起放大，下次进游戏生效。",
             checked=large, onCheckedChange={ large=it; prefs.edit().putBoolean("large_gui",it).apply() })
-        ArrowPreference(title="主题与皮肤", summary=choice.style.label + " · " + choice.mode.label + " · " + (if(choice.bannerFile.isEmpty()) choice.cover.label else "相册封面"),
+        ArrowPreference(title="主题与皮肤", summary=choice.style.label + " · " + choice.mode.label + " · " + (if(choice.activeBanner.isEmpty()) choice.cover.label else "相册封面"),
             startAction={ Image(NexioIcons.Theme, null, Modifier.size(26.dp), colorFilter=ColorFilter.tint(colors.primary)) },
             onClick={ host.navigation.open(PlayPage.Themes) })
     }

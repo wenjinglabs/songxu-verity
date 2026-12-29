@@ -47,7 +47,7 @@ internal enum class RoomProvider(val label:String) { TERRA("陶瓦联机"), SONG
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SongxuPremium(monthPass: Boolean, openRooms: (() -> Unit)? = null, openSkins: (() -> Unit)? = null) {
+internal fun SongxuPremium(monthPass: Boolean) {
     val offer=Premium.offer
     val styles = NexioTheme.textStyles
     val dark = monthPass || NexioTheme.isDark
@@ -76,19 +76,7 @@ internal fun SongxuPremium(monthPass: Boolean, openRooms: (() -> Unit)? = null, 
         if (monthPass) {
             NexioText("嵩序联机 · 主题与皮肤", style = styles.title4, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            NexioText("用联机码和朋友一起玩，换上喜欢的配色、封面和头像。", style = styles.body2, color = ink)
             NexioText(offer.note, style = styles.body2, color = ink)
-            Spacer(Modifier.height(20.dp))
-            if (openSkins!=null) Button(onClick=openSkins,modifier=Modifier.fillMaxWidth(),
-                colors=ButtonDefaults.buttonColors(color=Color(0xFF51432F),contentColor=gold)) {
-                NexioText("主题与皮肤",style=styles.body1,fontWeight=FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = { openRooms?.invoke() }, enabled = openRooms != null,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(color = gold, contentColor = paper)) {
-                NexioText(if (offer.available) "和朋友一起玩" else "查看联机选项", style = styles.body1, fontWeight = FontWeight.SemiBold)
-            }
         } else {
             NexioText(if (offer==Offer.trial) "双方都选「嵩序联机」，无需开启 VPN。" else offer.note, style = styles.body2, color = ink)
         }
@@ -103,8 +91,7 @@ internal class RoomPlan(val provider:RoomProvider, val invitation:String?, cache
 
 @Composable
 internal fun FriendsPage(host:MainActivity) {
-    val mine = host.navigation.current==PlayPage.MineFriends
-    var provider by remember { mutableStateOf(if(mine) RoomProvider.SONGXU else host.friends?.provider ?: RoomProvider.TERRA) }
+    var provider by remember { mutableStateOf(host.friends?.provider ?: RoomProvider.TERRA) }
     val song = provider==RoomProvider.SONGXU
     var invitation by remember(provider) { mutableStateOf(host.friends?.takeIf{it.provider==provider}?.invitation.orEmpty()) }
     var duoHost by remember { mutableStateOf(host.friends?.let { it.duo && it.invitation == null } == true) }
@@ -193,7 +180,7 @@ internal fun FriendsPage(host:MainActivity) {
             Button({
                 confirm?.let { plan ->
                     confirm=null
-                    if(host.navigation.current==PlayPage.Friends || host.navigation.current==PlayPage.MineFriends) {
+                    if(host.navigation.current==PlayPage.Friends) {
                         host.friends=plan
                         host.navigation.select(PlayPage.Home)
                     }

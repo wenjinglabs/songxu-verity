@@ -283,12 +283,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                         style=styles.body2, color=colors.onSurfaceVariantSummary)
                                 }
                             }
-                            SongxuPremium(monthPass=true, openRooms=if (busy || preflight) null
-                                else ({ nav.open(PlayPage.MineFriends) }),
-                                openSkins={ nav.open(PlayPage.MineThemes) })
+                            SongxuPremium(monthPass=true)
                         }
-                        PlayPage.Friends, PlayPage.MineFriends -> FriendsPage(host)
-                        PlayPage.Themes, PlayPage.MineThemes -> ThemeSettings()
+                        PlayPage.Friends -> FriendsPage(host)
+                        PlayPage.Themes -> ThemeSettings()
                         PlayPage.Settings -> PlaySettings(host)
                         PlayPage.Chat -> ChatSettings(host)
                         PlayPage.Updates -> {
@@ -334,7 +332,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         }
                     }
                 }
-                if (page == PlayPage.Themes || page == PlayPage.MineThemes) {
+                if (page == PlayPage.Themes) {
                     Button({ nav.back() }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) {
                         NexioText("完成")
                     }
