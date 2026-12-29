@@ -13,6 +13,11 @@ public final class IntroBackdrop {
     }
 
     @SubscribeEvent
+    public void leaveWorld(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        DemonDetail.clear();
+    }
+
+    @SubscribeEvent
     public void afterIntro(ScreenEvent.Closing event) {
         if (event.getScreen().getClass().getName().equals("varmite.verity.client.IntroVideoScreen"))
             IntroFrames.close();
