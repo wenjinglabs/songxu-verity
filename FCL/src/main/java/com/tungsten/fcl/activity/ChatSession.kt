@@ -6,7 +6,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 internal object ChatSession {
-    private var server: DialogServer? = null
+    @Volatile internal var server: DialogServer? = null
+        private set
 
     @Synchronized fun skip(root: File) {
         stop()

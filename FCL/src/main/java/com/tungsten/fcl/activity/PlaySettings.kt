@@ -114,6 +114,9 @@ internal fun PlaySettings(host: MainActivity) {
     val colors = NexioTheme.colorScheme
     val choice = LocalAppearance.current.choice
     Card(Modifier.fillMaxWidth()) {
+        var large by remember { mutableStateOf(prefs.getBoolean("large_gui",true)) }
+        SwitchPreference(title="放大游戏界面", summary="菜单、聊天和物品栏一起放大，下次进游戏生效。",
+            checked=large, onCheckedChange={ large=it; prefs.edit().putBoolean("large_gui",it).apply() })
         ArrowPreference(title="主题", summary=choice.style.label + " · " + choice.mode.label + " · " + choice.cover.label,
             startAction={ Image(NexioIcons.Theme, null, Modifier.size(26.dp), colorFilter=ColorFilter.tint(colors.primary)) },
             onClick={ host.navigation.open(PlayPage.Themes) })
@@ -131,10 +134,18 @@ internal fun ChatSettings(host: MainActivity) {
     val prefs = remember { host.getSharedPreferences("play_options", 0) }
     val colors = NexioTheme.colorScheme
     var chat by remember { mutableStateOf(prefs.getBoolean("local_chat", true)) }
+    var read by remember { mutableStateOf(prefs.getBoolean("read_aloud", true)) }
+    var mic by remember { mutableStateOf(prefs.getBoolean("voice_button", true)) }
     var called by remember { mutableStateOf(prefs.getBoolean("called", false)) }
     Card(Modifier.fillMaxWidth()) {
         SwitchPreference(title="和 Verity 聊天", summary="使用本机台词，不用联网，不限次数。",
             checked=chat, onCheckedChange={ chat=it; prefs.edit().putBoolean("local_chat",it).apply() })
+        if (chat) {
+            SwitchPreference(title="游戏里显示语音按钮", summary="点「语音」和我单独聊。听写需要 Android 12 及以上和离线中文识别。",
+                checked=mic, onCheckedChange={ mic=it; prefs.edit().putBoolean("voice_button",it).apply() })
+            SwitchPreference(title="朗读 Verity 的回复", summary="使用手机的离线中文声音，缺少语音包时仍可看文字。",
+                checked=read, onCheckedChange={ read=it; prefs.edit().putBoolean("read_aloud",it).apply() })
+        }
         if (chat) SwitchPreference(title="叫名字才回复", summary="开启后，消息里要带上 Verity。",
             checked=called, onCheckedChange={ called=it; prefs.edit().putBoolean("called", it).apply() })
     }

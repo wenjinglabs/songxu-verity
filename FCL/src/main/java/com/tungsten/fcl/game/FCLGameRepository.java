@@ -453,6 +453,10 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setRenderer(RendererManager.getRenderer(rendererId))
                 .setDebugLog(vs.isDebugLog());
 
+        if (PlayPerformance.VERSION.equals(version) && FCLApp.getAppContext()
+                .getSharedPreferences("play_options", 0).getBoolean("large_gui", true)) {
+            builder.getJavaArguments().add("-Dsongxu.largeGui=true");
+        }
         if (vs.isAutoMemory() && builder.getJavaArguments().stream().anyMatch(it -> it.startsWith("-Xmx"))) {
             builder.setMaxMemory(null);
             builder.setMinMemory(null);

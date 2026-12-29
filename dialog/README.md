@@ -14,4 +14,8 @@ APK 内的 songxu-dialog.jar 只包含本项目 JoinChat 类和描述文件。�
 
 ## 片头宽屏适配
 
-运行 `bash dialog/forge/display.sh /path/to/dependencies` 可单独构建 songxu-display.jar。该模块与聊天开关无关，仅在 Verity 6.0.0 的 IntroVideoScreen 绘制前用黑色填满窗口，让原始片头保持自己的长宽比。它只需要上述依赖中的 Forge universal、javafmllanguage、eventbus 和 1.20.1 SRG client。编译依赖不进入产物。
+运行 bash dialog/forge/display.sh /path/to/dependencies 可以构建 songxu-display.jar。除上述 Forge、eventbus 和 SRG client 外，依赖目录需包含 Mixin 0.8.5。打包脚本生成客户端 Mixin 清单，依赖不打入产物。IntroBackdrop 为片头填充黑色背景，PhoneScale 在启动器开启放大选项时按窗口尺寸计算界面比例。此扩展与聊天开关独立。
+
+## 手机语音
+
+PhoneVoice 在 Android 游戏界面中只使用设备端听写和离线中文朗读，发给本地 DialogServer 的文字与游戏对话共用一个 LocalDialogue 实例。无需修改 Verity 原始模组。

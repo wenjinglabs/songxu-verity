@@ -1705,11 +1705,17 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         }
     }
 
+    public void refreshHotbar() {
+        if (gameItemBar != null && gameItemBar.getOptionListener() != null)
+            gameItemBar.getOptionListener().onOptionChanged(false);
+    }
+
     private void refreshWindowsSize(double factor) {
         int screenWidth = AndroidUtilKt.getScreenWidth();
         int screenHeight = AndroidUtilKt.getScreenHeight();
         if (fclBridge != null) {
             fclBridge.setScaleFactor(factor);
+            refreshHotbar();
             int width = (int) ((screenWidth + menuSetting.getCursorOffset()) * factor);
             int height = (int) (screenHeight * factor);
             if (FCLBridge.FORCE_RESOLUTION) {

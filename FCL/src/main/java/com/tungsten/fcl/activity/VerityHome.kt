@@ -277,6 +277,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 BasicComponent(title="第一次玩",summary="点「开始游戏」，等手机转成横屏。选「单人游戏」，再点「创建新的世界」。")
                                 BasicComponent(title="继续玩",summary="打开「单人游戏」，选上次的世界。")
                                 BasicComponent(title="移动和转身",summary="按左边的方向键移动，滑动屏幕转身。")
+                                BasicComponent(title="怎么用语音？",summary="进入世界后点上方「语音」，点「说话」后允许麦克风。说完检查文字，再点「发送」。这段对话只有你能看到。")
                                 BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
                             }
                             Card(Modifier.fillMaxWidth()) {

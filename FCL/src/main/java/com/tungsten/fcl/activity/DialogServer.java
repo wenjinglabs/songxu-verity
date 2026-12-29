@@ -27,7 +27,20 @@ final class DialogServer extends NanoHTTPD {
         return response;
     }
 
+    volatile java.util.function.Consumer<String> onReply;
+
+    String fromPhone(String text) {
+        JsonObject input = new JsonObject();
+        input.addProperty("role", "user");
+        input.addProperty("content", "<Player> " + text);
+        JsonArray messages = new JsonArray();
+        messages.add(input);
+        return dialogue.reply(messages);
+    }
+
     private Response message(String text) {
+        java.util.function.Consumer<String> listener = onReply;
+        if (listener != null) listener.accept(text);
         JsonObject reply = new JsonObject(), choice = new JsonObject(), item = new JsonObject();
         item.addProperty("role","assistant");
         item.addProperty("content",text);

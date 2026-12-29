@@ -23,6 +23,10 @@ final class PlayOptions {
     static void apply(File root, File files, Map<String, ?> prefs, int shortSide, int target, int distance, boolean highRefresh) throws IOException {
         Path options = new File(root, "options.txt").toPath();
         List<String> lines = read(options);
+        if (!Boolean.FALSE.equals(prefs.get("large_gui"))) {
+            option(lines, "guiScale", 0);
+            option(lines, "chatScale", 1.0);
+        }
         option(lines, "renderDistance", distance);
         option(lines, "simulationDistance", 5);
         option(lines, "particles", 2);

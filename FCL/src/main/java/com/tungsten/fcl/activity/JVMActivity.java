@@ -52,6 +52,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     private TextureView textureView;
     private PlayPerformance.Adaptive adaptive;
     private boolean resumedForPlay;
+    private PhoneVoice voice;
 
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率投票 */
     @Nullable
@@ -141,6 +142,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
         addContentView(menu.getLayout(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        if (adaptive != null) voice = PhoneVoice.attach(this);
         applyMaxRefreshRatePolicy();
         DisplayManager displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager != null) {
@@ -380,6 +382,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         // SDL 侧同步分辨率
         SdlBridge.syncResolution(width, height);
         fclBridge.pushEventWindow(width, height);
+        if (menu instanceof GameMenu game) game.refreshHotbar();
     }
 
     @Override
@@ -398,6 +401,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
         if (menuType == MenuType.GAME) {
+            if (voice != null) voice.inWorld(CallbackBridge.isGrabbing());
             ((GameMenu) menu).captureMagnifierFrame();
             if (adaptive != null && gameSurface != null && textureView.isAvailable()) {
                 int w = textureView.getWidth(), h = textureView.getHeight();
@@ -425,6 +429,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     protected void onPause() {
         resumedForPlay = false;
+        if (voice != null) voice.pause();
         if (adaptive != null) adaptive.reset();
         if (menu != null) {
             menu.onPause();
@@ -445,6 +450,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         setSdlWindowFocus(true);
         super.onResume();
         resumedForPlay = true;
+        if (voice != null) voice.resume();
     }
 
     @Override
@@ -533,6 +539,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (displayManager != null) {
             displayManager.unregisterDisplayListener(displayListener);
         }
+        if (voice != null) voice.destroy();
         RoomSession.detach(this);
         CallbackBridge.resetInputState();
         SdlBridge.reset();

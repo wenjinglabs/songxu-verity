@@ -43,19 +43,18 @@ class GameItemBar @JvmOverloads constructor(
     fun setup(gameMenu: GameMenu, gameOption: GameOption) {
         this.gameMenu = gameMenu
         this.gameOption = gameOption
-        val width =
-            (gameMenu.touchPad.width * gameMenu.bridge!!.scaleFactor).toInt()
-        val height =
-            (gameMenu.touchPad.height * gameMenu.bridge!!.scaleFactor).toInt()
-        val autoSize = gameOption.getGuiScale(
-            width,
-            height,
-            0
-        )
+        // The hit region is in Android view pixels, not the scaled framebuffer.
+        val large = gameMenu.activity.intent.getBooleanExtra("ADAPT_VERITY", false) &&
+            context.getSharedPreferences("play_options", 0).getBoolean("large_gui", true)
         optionListener = GameOptionListener { manually: Boolean ->
+            val factor = gameMenu.bridge!!.scaleFactor.coerceAtLeast(0.01)
+            val w = gameMenu.touchPad.width
+            val h = gameMenu.touchPad.height
+            val scale = if (large) minOf(w / 320.0, h / 240.0)
+                else gameOption.getGuiScale((w * factor).toInt(), (h * factor).toInt(), 0) / factor
             notifySize(
-                if (gameMenu.menuSetting.itemBarWidth == 0) autoSize * 20 * 9 else gameMenu.menuSetting.itemBarWidth,
-                if (gameMenu.menuSetting.itemBarHeight == 0) autoSize * 20 else gameMenu.menuSetting.itemBarHeight
+                if (gameMenu.menuSetting.itemBarWidth == 0) (scale * 180 + 0.5).toInt() else gameMenu.menuSetting.itemBarWidth,
+                if (gameMenu.menuSetting.itemBarHeight == 0) (scale * 22 + 0.5).toInt() else gameMenu.menuSetting.itemBarHeight
             )
             if (manually) {
                 restore?.let {
@@ -71,6 +70,9 @@ class GameItemBar @JvmOverloads constructor(
         }
         optionListener!!.onOptionChanged(false)
         gameOption.addGameOptionListener(optionListener)
+        gameMenu.touchPad.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oright, ob ->
+            if (r - l != oright - ol || b - t != ob - ot) optionListener?.onOptionChanged(false)
+        }
         gameMenu.activity.lifecycleScope.launch {
             context.appSettingsDataStore.data.collect {
                 setting = it.gameItemBar

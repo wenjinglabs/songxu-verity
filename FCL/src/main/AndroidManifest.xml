@@ -186,6 +186,7 @@
             android:exported="false" android:foregroundServiceType="dataSync" />
     </application>
     <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="net.kdt.pojavlaunch.ffmpeg" />
 
         <intent>
