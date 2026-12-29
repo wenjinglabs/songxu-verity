@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -90,11 +91,17 @@ internal class RoomPlan(val provider:RoomProvider, val invitation:String?, cache
 }
 
 @Composable
-internal fun FriendsPage(host:MainActivity) {
+internal fun FriendsPage(host:MainActivity, checking:Boolean, onStart:(RoomPlan)->Unit) {
     var provider by remember { mutableStateOf(host.friends?.provider ?: RoomProvider.TERRA) }
     val song = provider==RoomProvider.SONGXU
     var invitation by remember(provider) { mutableStateOf(host.friends?.takeIf{it.provider==provider}?.invitation.orEmpty()) }
     var duoHost by remember { mutableStateOf(host.friends?.let { it.duo && it.invitation == null } == true) }
+    // Keep provider and invitation in memory if the update prompt interrupts launch.
+    if (checking) {
+        NexioText("正在检查更新…",color=NexioTheme.colorScheme.onBackground)
+        LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+        return
+    }
     val pin=if(song) invitation.uppercase(java.util.Locale.ROOT).filterNot { it.isWhitespace() || it=='-' }.removePrefix("SX:") else invitation.trim()
     val valid=if(song) pin.matches(Regex("(?:2P)?[A-HJ-NP-Z2-9]{8}")) else pin.isNotBlank()
     var confirm by remember { mutableStateOf<RoomPlan?>(null) }
@@ -144,7 +151,7 @@ internal fun FriendsPage(host:MainActivity) {
     }
     val key=if(song) "联机码" else "邀请码"
     Card(width) {
-        BasicComponent(title="我来当房主",summary="开始联机，进入单人世界，点「菜单」→「对局域网开放」→「开启」。把弹出的${key}发给朋友。")
+        BasicComponent(title="我来当房主",summary="开始联机，进入单人世界，点「菜单」→「邀请好友」→「对局域网开放」。点「创建局域网世界」，再回到「邀请好友」复制${key}。")
     }
     if (song) SwitchPreference(title="双人备用线路", summary="普通线路连不上时再开。仅限房主和一位朋友。", checked=duoHost, onCheckedChange={duoHost=it})
     Button({review(null)},width,colors=ButtonDefaults.buttonColorsPrimary()){ NexioText("创建房间") }
@@ -181,11 +188,10 @@ internal fun FriendsPage(host:MainActivity) {
                 confirm?.let { plan ->
                     confirm=null
                     if(host.navigation.current==PlayPage.Friends) {
-                        host.friends=plan
-                        host.navigation.select(PlayPage.Home)
+                        onStart(plan)
                     }
                 }
-            },width,enabled=confirm!=null,colors=ButtonDefaults.buttonColorsPrimary()){NexioText("同意并继续")}
+            },width,enabled=confirm!=null,colors=ButtonDefaults.buttonColorsPrimary()){NexioText("同意并开始联机")}
             Button({confirm=null},width){NexioText("取消")}
         }
     }

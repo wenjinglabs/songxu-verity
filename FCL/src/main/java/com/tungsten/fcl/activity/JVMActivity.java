@@ -150,7 +150,11 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
         addContentView(menu.getLayout(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        if (thermalMonitor != null) voice = PhoneVoice.attach(this);
+        if (menuType == MenuType.GAME) RoomSession.mount(this);
+        if (thermalMonitor != null) {
+            voice = PhoneVoice.attach(this);
+            GameHud.attach(this, voice);
+        }
         applyMaxRefreshRatePolicy();
         DisplayManager displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager != null) {
@@ -539,6 +543,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (displayManager != null) {
             displayManager.unregisterDisplayListener(displayListener);
         }
+        GameHud.detach(this);
         if (voice != null) voice.destroy();
         RoomSession.detach(this);
         CallbackBridge.resetInputState();

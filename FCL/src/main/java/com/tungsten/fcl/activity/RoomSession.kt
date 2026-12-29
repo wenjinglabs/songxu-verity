@@ -6,18 +6,9 @@ import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup.LayoutParams
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import com.haooz.nexioui.button.Button
-import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.tungsten.fcl.terracotta.TerracottaNodeList
 import kotlinx.coroutines.*
@@ -71,6 +62,17 @@ internal object RoomSession {
         MainActivity.getInstance().friends?.takeIf { it.provider==RoomProvider.SONGXU }?.argument()
     }.getOrNull()
 
+    fun hud(): Triple<String,String,String> {
+        val room = plan ?: return Triple("", "", "")
+        val phase = when {
+            !live -> "offline"
+            room.invitation != null -> "guest"
+            invite.isNotBlank() -> "ready"
+            else -> "host"
+        }
+        return Triple(room.provider.label, phase, if (phase == "ready") invite else "")
+    }
+
     @JvmStatic fun hasPlan()=plan!=null
 
     @JvmStatic fun attach(activity:JVMActivity) {
@@ -84,6 +86,11 @@ internal object RoomSession {
         visible=false
         invite=""
         copied=false
+    }
+
+    // Bind the plan before the sidebar is created, mount the controls after the game view.
+    @JvmStatic fun mount(activity:JVMActivity) {
+        if (owner !== activity) return
         val overlay=ComposeView(activity).apply {
             setContent { if(visible) NexioTheme(isDark=true) { RoomDialog() } }
         }
@@ -111,7 +118,8 @@ internal object RoomSession {
                         if (generation==id) {
                             invite=code
                             message=hint
-                            if(popup) visible=true
+                            if(popup && code.isNotBlank()) visible=!GameHud.connected
+                            else if(popup) android.widget.Toast.makeText(activity,hint,android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
                     return@launch
@@ -135,19 +143,19 @@ internal object RoomSession {
                     if (phase!="waiting" && phase!=previous) {
                         previous=phase
                         message=when (phase) {
-                            "host-scanning" -> "进入单人世界，点 Esc → 对局域网开放 → 开启。邀请码会自动显示。"
+                            "host-scanning" -> "进入单人世界，点「菜单」→「对局域网开放」→「创建局域网世界」。开好后，在「邀请好友」或侧栏的联机菜单复制邀请码。"
                             "host-starting" -> "正在创建房间…"
                             "guest-starting","guest-connecting" -> "正在加入朋友的房间…"
                             "host-ok" -> {
                                 invite=state.getString("room")
                                 copied=false
                                 joined=true
-                                visible=true
+                                visible=!GameHud.connected
                                 "房间已创建。把邀请码发给信任的朋友。"
                             }
                             "guest-ok" -> {
                                 joined=true
-                                visible=true
+                                android.widget.Toast.makeText(activity,"陶瓦已连接，请从多人游戏进入大厅",android.widget.Toast.LENGTH_LONG).show()
                                 "已加入房间。点「多人游戏」，刷新列表，进入陶瓦联机大厅。"
                             }
                             else -> "正在连接陶瓦…"
@@ -232,20 +240,13 @@ internal object RoomSession {
     @Composable private fun RoomDialog() {
         val host=owner ?: return
         val key=if(plan?.provider==RoomProvider.SONGXU) "联机码" else "邀请码"
-        OverlayDialog(show=true,title=plan?.provider?.label ?: "好友联机",onDismissRequest={visible=false}) {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                NexioText(message,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurface)
-                if(invite.isNotBlank()) {
-                    NexioText(invite,style=NexioTheme.textStyles.title3,color=NexioTheme.colorScheme.onSurface)
-                    Button({
-                        host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(key,invite))
-                        copied=true
-                    },Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText(if(copied) "已复制" else "复制"+key) }
-                }
-                Button({visible=false},Modifier.fillMaxWidth()){ NexioText("回到游戏") }
-                if(live) Button({stop();message="联机已断开。"},Modifier.fillMaxWidth()) { NexioText(if(plan?.invitation==null) "关闭房间" else "退出房间") }
-                else Button({visible=false;start(host)},Modifier.fillMaxWidth()){NexioText("重新连接")}
-            }
-        }
+        RoomPanel(plan?.provider?.label ?: "好友联机",message,invite,key,live,plan?.invitation==null,copied,
+            close={visible=false},
+            copy={
+                host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(key,invite))
+                copied=true
+            },
+            disconnect={stop();message="联机已断开。"},
+            retry={visible=false;start(host)})
     }
 }

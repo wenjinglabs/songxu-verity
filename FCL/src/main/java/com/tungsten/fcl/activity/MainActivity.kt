@@ -159,6 +159,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     internal var verityLaunch by androidx.compose.runtime.mutableStateOf("")
     internal var cancelLaunch: (() -> Unit)? = null
     internal var launchFiles by androidx.compose.runtime.mutableStateOf<cn.songxu.download.Transfer?>(null)
+    internal var checkingLaunch by androidx.compose.runtime.mutableStateOf(false)
     internal var preparing = false
     internal val fileDownloads = cn.songxu.download.DownloadAccess(this)
     internal val updates = UpdatePrompt(this)
@@ -902,39 +903,46 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
      * 无缓存时询问是否检测，不支持时按已缓存结论警告并提示可改用 OpenGL 后端
      */
     private fun checkVulkanThenLaunch(profile: Profile, versionId: String?) {
+        if (checkingLaunch) return
         lifecycleScope.launch {
-            val launchId = versionId ?: Profiles.getSelectedVersion()
-            val gameVersion = withContext(Dispatchers.IO) {
-                launchId?.let {
-                    runCatching { profile.repository.getGameVersion(it).orElse(null) }.getOrNull()
+            // Keep progress visible across the asynchronous handoff to LauncherHelper.
+            checkingLaunch = true
+            try {
+                val launchId = versionId ?: Profiles.getSelectedVersion()
+                val gameVersion = withContext(Dispatchers.IO) {
+                    launchId?.let {
+                        runCatching { profile.repository.getGameVersion(it).orElse(null) }.getOrNull()
+                    }
                 }
-            }
-            if (gameVersion == null || !VulkanCheckManager.hasVulkanBackend(gameVersion)) {
-                doLaunchVersion(profile, versionId)
-                return@launch
-            }
-            val versionSetting = profile.getVersionSetting(launchId)
-            if (versionSetting.isNotCheckVulkan) {
-                doLaunchVersion(profile, versionId)
-                return@launch
-            }
-            //显式选择 OpenGL 后端时不经过 Vulkan，无需检测
-            if (versionSetting.graphicsBackend == "opengl") {
-                doLaunchVersion(profile, versionId)
-                return@launch
-            }
-            val useCustomDriver = !versionSetting.isVKDriverSystem
-            val driver = if (useCustomDriver) {
-                DriverPlugin.driverList.find { it.driver == versionSetting.driver }
-                    ?: DriverPlugin.driverList[0]
-            } else null
-            when (VulkanCheckManager.ensureSupported(gameVersion, useCustomDriver, driver)) {
-                VulkanEnsureResult.SUPPORTED -> doLaunchVersion(profile, versionId)
-                VulkanEnsureResult.NEED_CHECK ->
-                    promptVulkanCheck(gameVersion, useCustomDriver, driver, profile, versionId)
+                if (gameVersion == null || !VulkanCheckManager.hasVulkanBackend(gameVersion)) {
+                    doLaunchVersion(profile, versionId)
+                    return@launch
+                }
+                val versionSetting = profile.getVersionSetting(launchId)
+                if (versionSetting.isNotCheckVulkan) {
+                    doLaunchVersion(profile, versionId)
+                    return@launch
+                }
+                //显式选择 OpenGL 后端时不经过 Vulkan，无需检测
+                if (versionSetting.graphicsBackend == "opengl") {
+                    doLaunchVersion(profile, versionId)
+                    return@launch
+                }
+                val useCustomDriver = !versionSetting.isVKDriverSystem
+                val driver = if (useCustomDriver) {
+                    DriverPlugin.driverList.find { it.driver == versionSetting.driver }
+                        ?: DriverPlugin.driverList[0]
+                } else null
+                when (VulkanCheckManager.ensureSupported(gameVersion, useCustomDriver, driver)) {
+                    VulkanEnsureResult.SUPPORTED -> doLaunchVersion(profile, versionId)
+                    VulkanEnsureResult.NEED_CHECK ->
+                        promptVulkanCheck(gameVersion, useCustomDriver, driver, profile, versionId)
 
-                VulkanEnsureResult.UNSUPPORTED ->
-                    warnVulkanUnsupported(profile, versionId)
+                    VulkanEnsureResult.UNSUPPORTED ->
+                        warnVulkanUnsupported(profile, versionId)
+                }
+            } finally {
+                checkingLaunch = false
             }
         }
     }

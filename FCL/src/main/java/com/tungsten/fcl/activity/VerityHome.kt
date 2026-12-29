@@ -122,7 +122,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     var installing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     // NavDisplay retains entries. Read these as observable state in both the entry and its footer.
-    val busy by remember(host) { derivedStateOf { installing || host.verityLaunch.isNotEmpty() } }
+    val busy by remember(host) { derivedStateOf { installing || host.checkingLaunch || host.verityLaunch.isNotEmpty() } }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     LaunchedEffect(host) { host.updates.resume() }
@@ -149,6 +149,130 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     val mineScroll = rememberScrollState()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var preflightJob by remember { mutableStateOf<Job?>(null) }
+    fun startPlay(origin: PlayPage, plan: RoomPlan?) {
+        if (nav.current != origin || busy || preflight || !loaded) return
+        if (account.isBlank()) {
+            if (!validName) return
+            val name = nickname.ifBlank { PlayerNames.next("") }
+            val entry = Accounts.getAccounts().firstOrNull { it.character.equals(name,true) }
+                ?: Accounts.FACTORY_OFFLINE.create(null,name,null,null,null).also { Accounts.addAccount(it) }
+            Accounts.setSelectedAccount(entry)
+            account=entry.character
+        }
+        preflight=true
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            preflightJob = coroutineContext.job
+            try {
+                if (!host.updates.beforePlay() || nav.current != origin) return@launch
+            } finally {
+                preflightJob = null
+                preflight = false
+            }
+            if (plan?.provider==RoomProvider.SONGXU && !Premium.offer.available) {
+                nav.open(PlayPage.Friends)
+                return@launch
+            }
+            deferred=false
+            installing=true
+            status="正在读取游戏文件…"
+            val room=plan
+            host.friends=room
+            if (!ready || room!=null) {
+                nav.prepareGame()
+                host.fileDownloads.begin()
+            }
+            try {
+                if (room!=null) {
+                    val session=stage("准备" + room.provider.label)
+                    if (room.provider == RoomProvider.TERRA)
+                        withContext(Dispatchers.IO) { RoomFiles.prepare(host,session) }
+                    session.check()
+                    session.phase("检查联机设置","",0,true)
+                    RoomSession.validate(host,room)
+                    session.check()
+                    session.finish()
+                }
+                if (!installed()) {
+                    val session=stage("下载游戏本体和运行库")
+                    withContext(Dispatchers.IO) {
+                        var attempt=0
+                        while (!installed()) {
+                            session.check()
+                            val job=profile.getDependency().gameBuilder().name(VERITY_ID)
+                                .gameVersion("1.20.1").version("forge","47.3.19").buildAsync().executor()
+                            job.addTaskListener(GameProgress(session))
+                            if (job.test()) { repo.refreshVersions(); break }
+                            if (session.stopped) throw Transfer.Stopped()
+                            val cause=job.exception ?: Exception("安装中断")
+                            if (++attempt>3 || generateSequence<Throwable>(cause) { it.cause }.take(12)
+                                .none { it is java.io.IOException && it.message?.contains("ENOSPC")!=true }) throw cause
+                            session.checking=false
+                            session.retry(attempt+1)
+                        }
+                    }
+                }
+                check(installed()) { "游戏还没有准备好，请继续下载。" }
+                profile.selectedVersion=VERITY_ID
+                val root=repo.getRunDirectory(VERITY_ID)
+                val mods=stage("下载 Verity")
+                status="正在检查模组…"
+                withContext(Dispatchers.IO) {
+                    VerityMods.prepare(root) {}
+                    if (mods.stopped) throw Transfer.Stopped()
+                    VerityMods.installDisplay(host, root)
+                    val perf = PlayPerformance.read(host)
+                    val screen = host.resources.displayMetrics
+                    PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all,
+                        minOf(screen.widthPixels, screen.heightPixels), perf.distance, perf.highRefresh)
+                }
+                ready=true
+                mods.finish()
+                transfer=null
+                status="游戏已准备好"
+                host.fileDownloads.end("游戏已准备好")
+                host.fileDownloads.resumeWhenVisible()
+                if (nav.current != PlayPage.Home && nav.current != PlayPage.Progress) {
+                    status = ""
+                    return@launch
+                }
+                status="正在准备对话…"
+                val enabled=withContext(Dispatchers.IO) {
+                    try {
+                        ChatSession.prepare(host,root)
+                        true
+                    } catch (e: Exception) {
+                        runCatching { ChatSession.skip(root) }
+                        false
+                    }
+                }
+                if (nav.current != PlayPage.Home && nav.current != PlayPage.Progress) {
+                    status = ""
+                    return@launch
+                }
+                if (enabled) {
+                    status=""
+                    play()
+                } else {
+                    val close={ host.launchNotice=null; Unit }
+                    status="对话没能打开，可以重试。"
+                    host.launchNotice=LaunchNotice("对话暂时不可用","可以先进入游戏，下次再试。",
+                        listOf("先玩游戏" to { close(); status=""; play() }, "返回" to close),close)
+                }
+            } catch(e:RoomFailure) {
+                status=e.reason
+                host.fileDownloads.end()
+            } catch (e: Transfer.Stopped) {
+                deferred=true
+                status="进度已保存，可以稍后继续。"
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) {
+                android.util.Log.e("Verity","Game preparation failed",e)
+                status=playerMessage(e)
+                host.fileDownloads.end("游戏准备中断，点这里重试")
+            }
+            finally { host.fileDownloads.end(); transfer?.finish(); transfer=null; installing=false }
+        }
+    }
     cn.songxu.download.LauncherTheme(host) {
         val styles = NexioTheme.textStyles
         val colors = NexioTheme.colorScheme
@@ -184,7 +308,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             Image(NexioIcons.Back, "返回"+parent.title, Modifier.size(24.dp),
                                 colorFilter=ColorFilter.tint(colors.onBackground))
                         }
-                        NexioText(page.title, style=styles.title3, color=colors.onBackground)
+                        val title = if (page == PlayPage.Progress) host.friends?.provider?.let { "准备" + it.label } else null
+                        NexioText(title ?: page.title, style=styles.title3, color=colors.onBackground)
                     }
                 }
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),
@@ -244,7 +369,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 DownloadStatus(session,"正在整理游戏文件…",
                                     onStop=if (installing) ({session.stop()}) else null)
                             } else if (busy) {
-                                NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "正在准备游戏…" } },
+                                NexioText(host.verityLaunch.ifEmpty { if (host.checkingLaunch) "正在检查游戏版本…" else status.ifEmpty { "正在准备游戏…" } },
                                     style=styles.body1,color=colors.onBackground)
                                 LinearProgressIndicator(Modifier.fillMaxWidth(),null)
                             }
@@ -285,7 +410,17 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             }
                             SongxuPremium(monthPass=true)
                         }
-                        PlayPage.Friends -> FriendsPage(host)
+                        PlayPage.Friends -> when {
+                            !loaded -> {
+                                NexioText("正在读取角色…", color=colors.onBackground)
+                                LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+                            }
+                            account.isBlank() && !validName -> {
+                                NexioText("请先在首页填写有效的游戏名字。",color=colors.onBackground)
+                                Button({nav.back()},Modifier.fillMaxWidth()){ NexioText("填写名字") }
+                            }
+                            else -> FriendsPage(host, preflight) { plan -> startPlay(PlayPage.Friends, plan) }
+                        }
                         PlayPage.Themes -> ThemeSettings()
                         PlayPage.Settings -> PlaySettings(host)
                         PlayPage.Chat -> ChatSettings(host)
@@ -301,7 +436,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 BasicComponent(title="怎么用手电筒？",summary="选中手电筒，对着空处轻点「互动」开灯或关灯。点「换手」把灯放到副手，主手就能拿工具。")
                                 BasicComponent(title="怎么和黄豆互动？",summary="拿着黄豆，对着空处点「互动」可以把它抛出去。「丢弃」要长按，避免误碰。")
                                 BasicComponent(title="怎么用嵩序联机？",summary="双方都选「嵩序联机」。房主进入世界，对局域网开放，把联机码发给朋友。朋友填码开始联机，再从「多人游戏」进入嵩序房间。")
-                                BasicComponent(title="怎么用语音？",summary="进入世界点「开麦」，准备好语音包后点「同意并开启免提」。以后进世界自动开麦，说完停一下，黄豆会用英语回答，画面上有中文字幕。点绿色的「关麦」取消自动开启。")
+                                BasicComponent(title="怎么用语音？",summary="进入世界点「开麦」，准备好语音包后点「开启免提」，阅读说明并确认。以后进世界自动开麦，说完停一下，黄豆会用英语回答，画面上有中文字幕。点绿色的「关麦」取消自动开启。")
                                 BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
                             }
                             Card(Modifier.fillMaxWidth()) {
@@ -342,129 +477,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     NexioText("正在检查更新…", style=styles.body2, color=colors.onBackground)
                     LinearProgressIndicator(Modifier.fillMaxWidth(),null)
                 } else if (page == PlayPage.Home && !busy) {
-                    Button(onClick={
-                        if (nav.current != page || busy || preflight || !loaded) return@Button
-                        if (account.isBlank()) {
-                            if (!validName) return@Button
-                            val name = nickname.ifBlank { PlayerNames.next("") }
-                            val entry = Accounts.getAccounts().firstOrNull { it.character.equals(name,true) }
-                                ?: Accounts.FACTORY_OFFLINE.create(null,name,null,null,null).also { Accounts.addAccount(it) }
-                            Accounts.setSelectedAccount(entry)
-                            account=entry.character
-                        }
-                        preflight=true
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            preflightJob = coroutineContext.job
-                            try {
-                                if (!host.updates.beforePlay() || nav.current != PlayPage.Home) return@launch
-                            } finally {
-                                preflightJob = null
-                                preflight = false
-                            }
-                            if (host.friends?.provider==RoomProvider.SONGXU && !Premium.offer.available) {
-                                nav.open(PlayPage.Friends)
-                                return@launch
-                            }
-                            deferred=false
-                            installing=true
-                            status="正在读取游戏文件…"
-                            val room=host.friends
-                            if (!ready || room!=null) {
-                                nav.open(PlayPage.Progress)
-                                host.fileDownloads.begin()
-                            }
-                            try {
-                                if (room!=null) {
-                                    val session=stage("准备" + room.provider.label)
-                                    if (room.provider == RoomProvider.TERRA)
-                                        withContext(Dispatchers.IO) { RoomFiles.prepare(host,session) }
-                                    session.check()
-                                    session.phase("检查联机设置","",0,true)
-                                    RoomSession.validate(host,room)
-                                    session.check()
-                                    session.finish()
-                                }
-                                if (!installed()) {
-                                    val session=stage("下载游戏本体和运行库")
-                                    withContext(Dispatchers.IO) {
-                                        var attempt=0
-                                        while (!installed()) {
-                                            session.check()
-                                            val job=profile.getDependency().gameBuilder().name(VERITY_ID)
-                                                .gameVersion("1.20.1").version("forge","47.3.19").buildAsync().executor()
-                                            job.addTaskListener(GameProgress(session))
-                                            if (job.test()) { repo.refreshVersions(); break }
-                                            if (session.stopped) throw Transfer.Stopped()
-                                            val cause=job.exception ?: Exception("安装中断")
-                                            if (++attempt>3 || generateSequence<Throwable>(cause) { it.cause }.take(12)
-                                                .none { it is java.io.IOException && it.message?.contains("ENOSPC")!=true }) throw cause
-                                            session.checking=false
-                                            session.retry(attempt+1)
-                                        }
-                                    }
-                                }
-                                check(installed()) { "游戏还没有准备好，请继续下载。" }
-                                profile.selectedVersion=VERITY_ID
-                                val root=repo.getRunDirectory(VERITY_ID)
-                                val mods=stage("下载 Verity")
-                                status="正在检查模组…"
-                                withContext(Dispatchers.IO) {
-                                    VerityMods.prepare(root) {}
-                                    if (mods.stopped) throw Transfer.Stopped()
-                                    VerityMods.installDisplay(host, root)
-                                    val perf = PlayPerformance.read(host)
-                                    val screen = host.resources.displayMetrics
-                                    PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all,
-                                        minOf(screen.widthPixels, screen.heightPixels), perf.distance, perf.highRefresh)
-                                }
-                                ready=true
-                                mods.finish()
-                                transfer=null
-                                status="游戏已准备好"
-                                host.fileDownloads.end("游戏已准备好")
-                                host.fileDownloads.resumeWhenVisible()
-                                if (nav.current != PlayPage.Home && nav.current != PlayPage.Progress) {
-                                    status = ""
-                                    return@launch
-                                }
-                                status="正在准备对话…"
-                                val enabled=withContext(Dispatchers.IO) {
-                                    try {
-                                        ChatSession.prepare(host,root)
-                                        true
-                                    } catch (e: Exception) {
-                                        runCatching { ChatSession.skip(root) }
-                                        false
-                                    }
-                                }
-                                if (nav.current != PlayPage.Home && nav.current != PlayPage.Progress) {
-                                    status = ""
-                                    return@launch
-                                }
-                                if (enabled) {
-                                    status=""
-                                    play()
-                                } else {
-                                    val close={ host.launchNotice=null; Unit }
-                                    status="对话没能打开，可以重试。"
-                                    host.launchNotice=LaunchNotice("对话暂时不可用","可以先进入游戏，下次再试。",
-                                        listOf("先玩游戏" to { close(); status=""; play() }, "返回" to close),close)
-                                }
-                            } catch(e:RoomFailure) {
-                                status=e.reason
-                                host.fileDownloads.end()
-                            } catch (e: Transfer.Stopped) {
-                                deferred=true
-                                status="进度已保存，可以稍后继续。"
-                            } catch(e: CancellationException) { throw e }
-                            catch(e: Exception) {
-                                android.util.Log.e("Verity","Game preparation failed",e)
-                                status=playerMessage(e)
-                                host.fileDownloads.end("游戏准备中断，点这里重试")
-                            }
-                            finally { host.fileDownloads.end(); transfer?.finish(); transfer=null; installing=false }
-                        }
-                    },modifier=Modifier.fillMaxWidth(),enabled=loaded && !busy && (account.isNotBlank() || validName),colors=ButtonDefaults.buttonColorsPrimary()) {
+                    Button(onClick={ startPlay(PlayPage.Home, host.friends) },modifier=Modifier.fillMaxWidth(),enabled=loaded && !busy && (account.isNotBlank() || validName),colors=ButtonDefaults.buttonColorsPrimary()) {
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
                             if (loaded && !busy && validName && status.isEmpty())
                                 Image(NexioIcons.Play,null,Modifier.size(20.dp),colorFilter=ColorFilter.tint(colors.onPrimary))

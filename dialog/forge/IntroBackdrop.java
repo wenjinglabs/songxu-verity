@@ -12,6 +12,8 @@ import net.minecraftforge.fml.common.Mod;
 public final class IntroBackdrop {
     public IntroBackdrop() {
         MinecraftForge.EVENT_BUS.register(this);
+        String endpoint = System.getProperty("songxu.hud");
+        if (endpoint != null) MinecraftForge.EVENT_BUS.register(new Companion(java.nio.file.Path.of(endpoint)));
     }
 
     // FCL sends the otherwise unbound F13 on the two threshold crossings.

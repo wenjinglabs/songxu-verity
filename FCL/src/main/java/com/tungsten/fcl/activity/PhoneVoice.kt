@@ -14,8 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -24,10 +22,8 @@ import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.card.Card
 import org.lwjgl.glfw.CallbackBridge
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import cn.songxu.download.Transfer
 import kotlinx.coroutines.delay
@@ -136,9 +132,6 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                         val live=running || (automatic && !failed && hasMic() &&
                             server.inWorld && (ready || files.installed()))
                         val ink=if(live) Color(0xFFBEFFE2) else Color(0xFFF4FAFF)
-                        SideEffect {
-                            translationX=with(density) { (screenHeight*0.24f).toPx() }
-                        }
                         Button({
                             if(live) {
                                 disableAuto()
@@ -148,7 +141,8 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                                 syncLoop()
                                 if(!ready && files.installed()) install()
                             }
-                        },modifier=Modifier.displayCutoutPadding().padding(top=screenHeight*0.022f)
+                        },modifier=Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                            .padding(top=screenHeight*0.022f)
                             .size(width,height)
                             .border(1.dp,if(live) Color(0xFA68F3B5) else Color(0x94EBF8FF),CircleShape),
                             minWidth=0.dp,minHeight=0.dp,cornerRadius=height/2f,
@@ -170,7 +164,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
             // Separate, non-clickable subtitle layer leaves the camera controls available.
             val subtitles=ComposeView(host).apply {
                 setContent {
-                    if(playing && !open && (caption.isNotEmpty() || status.isNotEmpty())) NexioTheme(isDark=true) {
+                    if(!GameHud.connected && playing && !open && (caption.isNotEmpty() || status.isNotEmpty())) NexioTheme(isDark=true) {
                         Card(Modifier.widthIn(max=340.dp)) {
                             Column(Modifier.padding(horizontal=12.dp,vertical=5.dp)) {
                                 if(status.isNotEmpty()) NexioText(status,style=NexioTheme.textStyles.footnote1,
@@ -191,6 +185,11 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
             ui.post { if(!dead) { if(!entered) stopLoop() else syncLoop() } }
         }
         if(read) server.onReply=java.util.function.Consumer { line -> ui.post { receive(line) } }
+    }
+
+    fun hud(): Pair<String,String>? {
+        if (!playing || open || (!showButton && !read)) return null
+        return status to caption
     }
 
     private fun receive(line:LocalDialogue.Line) {
@@ -566,39 +565,19 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 delay(200)
             }
         }
-        NexioText(title+(ratio?.let { "  "+(it*100).toInt()+"%" } ?: ""))
+        NexioText(title+(ratio?.let { "  "+(it*100).toInt()+"%" } ?: ""),color=NexioTheme.colorScheme.onSurface)
         LinearProgressIndicator(Modifier.fillMaxWidth(),ratio)
         Button({active.stop()},Modifier.fillMaxWidth(),enabled=!active.stopped) { NexioText("暂停准备") }
     }
 
     @Composable private fun panel() {
-        OverlayDialog(show=true,title="和 Verity 聊天",onDismissRequest={close()}) {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                answer?.let { NexioText(it.subtitle(),style=NexioTheme.textStyles.body2) }
-                NexioText(hint.ifEmpty { if(ready) "说普通话，听黄豆用英语回答。只有你能看到这段对话。"
-                    else "下载后可以离线说普通话，听黄豆用英语回答。录音不会保存或上传。" },style=NexioTheme.textStyles.footnote1)
-                val active=job
-                if(active!=null) progress(active)
-                else if(!ready) Button({install()},Modifier.fillMaxWidth()) { NexioText("准备离线语音 · 32 MB") }
-                if(ready && !listening) {
-                    NexioText("同意后，每次进入世界自动开麦。说完停一下就会回复，旁人的话也可能被听到。仅在本机处理，不保存录音，不发到公屏。点「关麦」可取消自动开启。",
-                        style=NexioTheme.textStyles.footnote1)
-                    Button({enableAuto()},Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) {
-                        NexioText("同意并开启免提")
-                    }
-                }
-                TextField(value=draft,onValueChange={if(!listening) draft=it},label="想对我说什么？",singleLine=true,maxLength=160,modifier=Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(ready) Button({if(listening) finish=true else listen()},Modifier.weight(1f),enabled=!decoding) {
-                        NexioText(if(decoding) "听写中" else if(listening) "说完了" else "说话")
-                    }
-                    Button({send()},Modifier.weight(1f),enabled=!listening && draft.isNotBlank(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("发送") }
-                }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(ready && answer!=null) Button({answer?.let { speak(it) }},Modifier.weight(1f),enabled=!listening) { NexioText("再听一次") }
-                    Button({close()},Modifier.weight(1f)) { NexioText("回到游戏") }
-                }
-            }
+        VoicePanel(ready,listening,decoding,answer?.subtitle(),hint,draft,
+            edit={ if(!listening) draft=it },close=::close,send=::send,
+            dictate={ if(listening) finish=true else listen() },
+            enable=::enableAuto,replay={answer?.let { speak(it) }}) {
+            val active=job
+            if(active!=null) progress(active)
+            else Button({install()},Modifier.fillMaxWidth()) { NexioText("准备离线语音 · 32 MB") }
         }
     }
 }

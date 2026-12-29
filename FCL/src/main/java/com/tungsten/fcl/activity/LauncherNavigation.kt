@@ -1,13 +1,26 @@
 package com.tungsten.fcl.activity
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.haooz.nexioui.bottombar.BottomBar
-import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.*
-import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 
 internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
     Home("首页"), Help("怎么玩"), Settings("设置"), Mine("我的"),
@@ -34,6 +47,9 @@ internal class LauncherNavigation {
     fun open(detail: PlayPage) {
         if (detail.parent == current) current = detail
     }
+    fun prepareGame() {
+        if (current == PlayPage.Home || current == PlayPage.Friends) current = PlayPage.Progress
+    }
     fun back() {
         current.parent?.let { current = it }
     }
@@ -41,26 +57,34 @@ internal class LauncherNavigation {
 
 @Composable
 internal fun LauncherTabs(tab: PlayPage, onTab: (PlayPage) -> Unit) {
-    val items = remember {
-        tabs.map { page ->
-            val icon = when (page) {
-                PlayPage.Home -> NexioIcons.Home
-                PlayPage.Help -> NexioIcons.Help
-                PlayPage.Settings -> NexioIcons.Settings
-                PlayPage.Mine -> NexioIcons.ContactsCircle
-                else -> error("Unknown tab")
+    // One source of truth for the icon, fill, label, semantics and tap target.
+    val colors=NexioTheme.colorScheme
+    Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center) {
+        Row(Modifier.widthIn(max=416.dp).fillMaxWidth(.84f)
+            .background(colors.onBackground.copy(alpha=.065f), CircleShape)
+            .padding(4.dp).selectableGroup()) {
+            tabs.forEach { page ->
+                val active=page==tab
+                val icon=when(page) {
+                    PlayPage.Home -> NexioIcons.Home
+                    PlayPage.Help -> NexioIcons.Help
+                    PlayPage.Settings -> NexioIcons.Settings
+                    PlayPage.Mine -> NexioIcons.ContactsCircle
+                    else -> error("Unknown tab")
+                }
+                val ink=if(active) colors.onPrimary else colors.onBackground.copy(alpha=.77f)
+                Button({onTab(page)},Modifier.weight(1f).semantics { selected=active },
+                    minHeight=48.dp,minWidth=0.dp,cornerRadius=32.dp,
+                    insideMargin=PaddingValues(vertical=4.dp),
+                    colors=ButtonDefaults.buttonColors(color=if(active) colors.primary else Color.Transparent,contentColor=ink)) {
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        Image(icon,null,Modifier.size(22.dp),colorFilter=ColorFilter.tint(ink))
+                        NexioText(page.title, color=ink,
+                            style=NexioTheme.textStyles.footnote1.copy(fontSize=11.sp,lineHeight=15.sp),
+                            fontWeight=if(active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
             }
-            BottomBarItem(icon, page.title, page.title)
         }
-    }
-    val latest by rememberUpdatedState(onTab)
-    // Nexio 0.1.7 also uses the moving capsule to hit-test the next gesture.
-    // Start at the committed slot, even if the user immediately taps back.
-    val theme = com.haooz.nexioui.theme.NexioTheme.colorScheme
-    key(tab, theme.background, theme.primary) {
-        val backdrop = remember { emptyBackdrop() }
-        BottomBar(items=items, selectedIndex=tabs.indexOf(tab),
-            onSelect={ index -> tabs.getOrNull(index)?.let { latest(it) } },
-            backdrop=backdrop, modifier=Modifier.fillMaxWidth())
     }
 }

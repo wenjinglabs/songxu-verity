@@ -454,6 +454,7 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setDebugLog(vs.isDebugLog());
 
         if (PlayPerformance.VERSION.equals(version)) {
+            builder.getJavaArguments().add(com.tungsten.fcl.activity.GameHud.argument(FCLApp.getAppContext()));
             String roomArgument = com.tungsten.fcl.activity.RoomSession.launchArgument();
             if (roomArgument != null) builder.getJavaArguments().add(roomArgument);
         }

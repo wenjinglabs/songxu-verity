@@ -1,0 +1,55 @@
+package cn.songxu.verity.display;
+
+import java.io.*;
+import java.net.*;
+import java.nio.file.*;
+
+/** Read-only local companion feed. No disk or socket I/O on Minecraft's render thread. */
+final class HudLink {
+    record Frame(String provider, String phase, String code, String voice, String caption) {
+        boolean host() { return phase.equals("host") || phase.equals("ready"); }
+        boolean ready() { return phase.equals("ready") && !code.isBlank(); }
+    }
+    static final Frame EMPTY = new Frame("", "", "", "", "");
+    volatile Frame current = EMPTY;
+    private final Path endpoint;
+
+    HudLink(Path endpoint) { this.endpoint = endpoint; }
+
+    void start() {
+        Thread reader = new Thread(this::read, "Songxu HUD");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private void read() {
+        int failures = 0;
+        while (++failures <= 10) {
+            try (Socket socket = new Socket()) {
+                int port;
+                String token;
+                try (DataInputStream file = new DataInputStream(Files.newInputStream(endpoint))) {
+                    port = file.readInt();
+                    token = file.readUTF();
+                }
+                if (port < 1 || port > 65535 || token.length() != 36) return;
+                socket.connect(new InetSocketAddress("127.0.0.1", port), 1200);
+                socket.setSoTimeout(8000);
+                socket.setTcpNoDelay(true);
+                DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+                DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+                out.writeUTF(token);
+                while (true) {
+                    if (in.readBoolean()) {
+                        current = new Frame(in.readUTF(), in.readUTF(), in.readUTF(), in.readUTF(), in.readUTF());
+                    }
+                    out.write(1);
+                    failures = 0;
+                }
+            } catch (IOException ignored) {
+                current = EMPTY;
+                try { Thread.sleep(800); } catch (InterruptedException done) { return; }
+            }
+        }
+    }
+}

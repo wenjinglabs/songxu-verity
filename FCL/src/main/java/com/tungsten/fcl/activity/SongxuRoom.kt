@@ -67,7 +67,7 @@ internal object SongxuRoom {
             ?: UUID.randomUUID().toString().replace("-","").also { idFile.writeText(it) }
         val pin=plan.invitation?.takeLast(8)
         if(pin==null){
-            notify(callback,"进入单人世界，点「菜单」→「对局域网开放」→「开启」，联机码会自动弹出。",popup=true)
+            notify(callback,"进入单人世界，点「菜单」→「对局域网开放」→「创建局域网世界」。开好后，在「邀请好友」或侧栏的联机菜单复制联机码。")
             val port=withTimeoutOrNull(30*60*1000L){
                 var value:Int?=null
                 while(value==null){delay(700);value=readPort(plan.portFile)}
