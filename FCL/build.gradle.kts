@@ -78,8 +78,8 @@ android {
         applicationId = "cn.songxu.verity"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1391
-        versionName = "0.4.27"
+        versionCode = 1392
+        versionName = "0.4.28"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

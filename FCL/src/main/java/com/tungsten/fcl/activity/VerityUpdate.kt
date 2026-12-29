@@ -61,7 +61,7 @@ internal data class VerityRelease(val code: Int, val version: String, val item: 
 internal object VerityUpdate {
     fun latest(context: Context): VerityRelease? {
         val shell=context.packageManager.getPackageInfo(context.packageName,0)
-        val connection = URL("$ORIGIN/latest.json").openConnection() as HttpsURLConnection
+        val connection = URL("${cn.songxu.download.EngineChannel.UPDATE_API}/latest.json").openConnection() as HttpsURLConnection
         return try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false

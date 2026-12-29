@@ -24,7 +24,8 @@ import org.json.JSONObject
 /** The shell keeps its pinned recovery engine. Only a verified, compatible revision can supersede it. */
 object EngineChannel {
     private const val KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnJpUloEOWhgelrpXF6Gow1qUT3k/hNhoupWvl0YJw1vcB8L5SIIjW+Nxr1K9tiV6bgEwyQOm4amSESS3MvdvYw=="
-    private const val ORIGIN = "https://dl.ggaag.com/verity"
+    const val UPDATE_API = "https://47.95.2.53:31127/verity"
+    private const val FILES = "https://dl.ggaag.com/verity"
     private const val LIMIT = 65536
     private const val IDLE = "连接 Wi-Fi 后自动准备组件更新，下次重新打开应用时生效。"
     val status = MutableStateFlow(IDLE)
@@ -174,9 +175,9 @@ object EngineChannel {
             net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    private fun fetch(ctx: Context,path: String,limit: Int): ByteArray {
+    private fun fetch(ctx: Context,url: String,limit: Int): ByteArray {
         check(wifi(ctx))
-        val connection=URL("$ORIGIN/$path").openConnection() as HttpsURLConnection
+        val connection=URL(url).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects=false
             connection.useCaches=false
@@ -219,7 +220,7 @@ object EngineChannel {
                 }
                 if (!wifi(app)) { status.value=IDLE; return@launch }
                 status.value="正在检查组件…"
-                val raw=fetch(app,"channel/v1/$host.json",LIMIT)
+                val raw=fetch(app,"$UPDATE_API/channel/v1/$host.json",LIMIT)
                 val next=parse(raw,host)
                 if (next.code<=maxOf(code.toLong(),pkg.longVersionCode) || next.version==version || next.version==host) {
                     status.value="组件已是最新版本。"
@@ -255,7 +256,7 @@ object EngineChannel {
                         val b=missing.getOrNull(index.getAndIncrement()) ?: break
                         val path=File(cache,b.digest)
                         if (ParallelFile.valid(path,b.length.toLong(),b.digest)) continue
-                        val bytes=fetch(ctx,"parts/v1/"+b.digest+".bin",b.length)
+                        val bytes=fetch(ctx,"$FILES/parts/v1/"+b.digest+".bin",b.length)
                         check(valid(bytes,b))
                         save(path,bytes)
                     }

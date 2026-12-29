@@ -36,6 +36,7 @@ import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.scaffold.Scaffold
 import com.tungsten.fcl.setting.*
 import com.tungsten.fclcore.task.*
 import kotlinx.coroutines.*
@@ -475,40 +476,43 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 }
             }
         }
-        // The tabs share one Nav3 root. Only opening a detail pushes a destination.
-        NavDisplay(
-            backStack = if (current.parent == null) listOf(TABS) else listOf(TABS, current.name),
-            onBack = { focus.clearFocus(force=true); nav.back() },
-            modifier = Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()
-                .imePadding().padding(vertical=8.dp),
-            transitionSpec = { detailMotion(false) },
-            popTransitionSpec = { detailMotion(true) },
-            predictivePopTransitionSpec = { detailMotion(true) },
-            entryProvider = { destination ->
-                NavEntry(destination) { key ->
-                    if (key == TABS) {
-                        Column(Modifier.fillMaxSize().background(colors.background),
-                            verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                            Crossfade(nav.current.tab, modifier=Modifier.fillMaxWidth().weight(1f),
-                                animationSpec=tween(CUSTOMIZE_COVER_FADE_MILLIS, easing=OobeCubicOutEasing),
-                                label="一级页面") { tab -> pageContent(tab) }
-                            Box(Modifier.padding(horizontal=18.dp)) {
-                                LauncherTabs(nav.current.tab) { target ->
-                                    focus.clearFocus(force=true)
-                                    if (nav.current.parent != null) return@LauncherTabs
-                                    if (nav.current != target) {
-                                        if (preflight) preflightJob?.cancel()
-                                        nav.select(target)
-                                    } else if (target == PlayPage.Home) {
-                                        scope.launch { homeScroll.scrollTo(0) }
+        // Nexio hosts sheets above the complete window, outside the padded, scrolling page.
+        Scaffold(modifier = Modifier.fillMaxSize(), containerColor = colors.background) { insets ->
+            // The tabs share one Nav3 root. Only opening a detail pushes a destination.
+            NavDisplay(
+                backStack = if (current.parent == null) listOf(TABS) else listOf(TABS, current.name),
+                onBack = { focus.clearFocus(force=true); nav.back() },
+                modifier = Modifier.fillMaxSize().background(colors.background).padding(insets).consumeWindowInsets(insets)
+                    .imePadding().padding(vertical=8.dp),
+                transitionSpec = { detailMotion(false) },
+                popTransitionSpec = { detailMotion(true) },
+                predictivePopTransitionSpec = { detailMotion(true) },
+                entryProvider = { destination ->
+                    NavEntry(destination) { key ->
+                        if (key == TABS) {
+                            Column(Modifier.fillMaxSize().background(colors.background),
+                                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Crossfade(nav.current.tab, modifier=Modifier.fillMaxWidth().weight(1f),
+                                    animationSpec=tween(CUSTOMIZE_COVER_FADE_MILLIS, easing=OobeCubicOutEasing),
+                                    label="一级页面") { tab -> pageContent(tab) }
+                                Box(Modifier.padding(horizontal=18.dp)) {
+                                    LauncherTabs(nav.current.tab) { target ->
+                                        focus.clearFocus(force=true)
+                                        if (nav.current.parent != null) return@LauncherTabs
+                                        if (nav.current != target) {
+                                            if (preflight) preflightJob?.cancel()
+                                            nav.select(target)
+                                        } else if (target == PlayPage.Home) {
+                                            scope.launch { homeScroll.scrollTo(0) }
+                                        }
                                     }
                                 }
                             }
-                        }
-                    } else pageContent(PlayPage.valueOf(key))
+                        } else pageContent(PlayPage.valueOf(key))
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 

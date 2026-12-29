@@ -18,7 +18,7 @@ import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -47,7 +47,9 @@ internal fun FriendsPage(host:MainActivity) {
     val valid=if(song) pin.matches(Regex("[A-HJ-NP-Z2-9]{8}")) else pin.isNotBlank()
     var confirm by remember { mutableStateOf<RoomPlan?>(null) }
     val focus=LocalFocusManager.current
+    val keyboard=LocalSoftwareKeyboardController.current
     fun review(code:String?) {
+        keyboard?.hide()
         focus.clearFocus(force=true)
         confirm=RoomPlan(provider,code,host.cacheDir)
     }
@@ -79,15 +81,23 @@ internal fun FriendsPage(host:MainActivity) {
     NexioText("从游戏侧栏的「功能 → 联机菜单」查看${key}或断开。房主退出后房间会关闭。",style=text.footnote1,color=colors.onSurfaceVariantSummary)
     BlurBottomSheet(show=confirm!=null, title="使用"+provider.label, dimBackground=true,
         onDismissRequest={ confirm=null }) {
-        Column(width.heightIn(max=LocalConfiguration.current.screenHeightDp.dp * 0.7f)
-            .verticalScroll(rememberScrollState()).navigationBarsPadding()
-            .padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            NexioText(if(song) "限时免费，无需开通月卡。每间最多 5 人，最长 6 小时。只和信任的朋友分享联机码，双方请用不同的游戏名。"
-                else "首次联机需下载约 4 MB。陶瓦会使用系统 VPN，可能断开其他 VPN。退出游戏或断开联机后，连接会关闭。",
-                style=text.body2,color=colors.onSurface)
-            NexioText(if(song) "游戏数据经嵩序的阿里云服务器转发。为排查故障和防止滥用，记录游戏名、随机安装标识、IP、房间记录、连接时间、上下行流量和峰值带宽，保留 30 天。不保存聊天内容或联机码。取消后仍可玩单人游戏。"
-                else "联机服务和其他玩家可能看到网络地址、游戏名字和聊天内容。只和信任的朋友分享邀请码和世界。请遵守当地法律法规。",
-                style=text.body2,color=colors.onSurfaceVariantSummary)
+        // Nexio 0.1.7 draws a 76 dp header over content, and offsets the sheet by
+        // the status bar plus 5 dp. Keep the actions above this and the gesture bar.
+        val offset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
+        Column(width.navigationBarsPadding()
+            .padding(start=22.dp,end=22.dp,top=76.dp,bottom=offset+16.dp),
+            verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(width.weight(1f, fill=false).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                NexioText(if(song) "限时免费，无需购买月卡。每间最多 5 人，最长 6 小时。请和朋友使用不同的游戏名。"
+                    else "首次使用需下载约 4 MB。陶瓦需要系统 VPN 授权，可能断开你正在使用的其他 VPN。",
+                    style=text.body2,color=colors.onSurface)
+                NexioText(if(song) "嵩序通过阿里云转发游戏数据。为排障和防止滥用，游戏名、随机安装标识、IP、房间记录、连接时间、流量和峰值带宽会保留 30 天。不保存聊天内容或联机码。"
+                    else "联机服务和其他玩家可能看到你的网络地址、游戏名和聊天内容。退出游戏或断开联机后，连接会关闭。",
+                    style=text.body2,color=colors.onSurfaceVariantSummary)
+                NexioText("只和信任的朋友分享${key}。取消后仍可玩单人游戏。",style=text.body2,
+                    color=colors.onSurfaceVariantSummary,modifier=Modifier.padding(bottom=6.dp))
+            }
             Button({
                 confirm?.let { plan ->
                     confirm=null
