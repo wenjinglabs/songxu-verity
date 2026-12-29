@@ -30,7 +30,6 @@ public final class EngineResources {
     public static void attachActivity(Activity activity) {
         if (loader == null) return;
         activity.getResources().addLoaders(loader);
-        activity.setTheme(activity instanceof com.tungsten.fcl.activity.SplashActivity
-            ? R.style.Theme_Splash : R.style.Theme_FoldCraftLauncher);
+        activity.setTheme(R.style.Theme_FoldCraftLauncher);
     }
 }

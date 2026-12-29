@@ -30,7 +30,7 @@ private fun remaining(seconds: Long): String = when {
 
 /** Layout shared by the bootstrap, runtime, mod and optional local chat screens. */
 @Composable
-fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
+fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null, opening: Boolean=false) {
     val network=LocalContext.current.getSystemService(ConnectivityManager::class.java)
     var tick by remember(job) { mutableLongStateOf(Transfer.now()) }
     var speed by remember(job) { mutableLongStateOf(0) }
@@ -56,8 +56,18 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
             delay(300)
         }
     }
+    // Avoid racing through several transient 0–100% bars on an already prepared phone.
+    val started = remember(job) { Transfer.now() }
     val now=tick
     val local=job.checking
+    if (opening && !job.stopped && !job.paused && !job.offline &&
+        (local || job.total==0L) && now-started<500L && job.network.get()==0L) {
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            NexioText("正在打开 Verity…",style=NexioTheme.textStyles.body1,color=NexioTheme.colorScheme.onBackground)
+            LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+        }
+        return
+    }
     val file=job.currentFile()
     val parts=file?.parts?.takeIf { it.isNotEmpty() } ?: job.components
     val running=parts.filter { it.started && !it.ready }

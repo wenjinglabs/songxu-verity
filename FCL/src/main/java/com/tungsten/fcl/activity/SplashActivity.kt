@@ -17,7 +17,6 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.edit
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.mio.JavaManager
 import com.mio.manager.RendererManager
@@ -55,7 +54,7 @@ class SplashActivity : FCLActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        installSplashScreen()
+        cn.songxu.download.prepareLauncherWindow(this)
         sharedPreferences = getSharedPreferences("launcher", MODE_PRIVATE)
         setContentView(ComposeView(this).apply {
             setContent {
@@ -68,8 +67,8 @@ class SplashActivity : FCLActivity() {
                     var status by remember { mutableStateOf("正在准备游戏…") }
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
                         .safeDrawingPadding().then(if (accepted) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        .padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                        if (accepted) cn.songxu.download.JourneyArt(error.isEmpty())
+                        .padding(horizontal=18.dp,vertical=8.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        if (accepted) cn.songxu.download.JourneyArt(playing=false)
                         else NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!accepted) {
                             var policy by remember { mutableStateOf(false) }
@@ -121,7 +120,7 @@ class SplashActivity : FCLActivity() {
                             }
                             if (error.isEmpty()) {
                                 transfer?.let { session ->
-                                    DownloadStatus(session,status,onStop={ session.stop(); finish() })
+                                    DownloadStatus(session,status,opening=true,onStop={ session.stop(); finish() })
                                 }
                             } else {
                                 NexioText(error.take(160), color=NexioTheme.colorScheme.error)

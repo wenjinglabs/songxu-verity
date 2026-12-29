@@ -76,9 +76,17 @@ internal object ArtStore {
         )
     )
 
-    suspend fun load(directory: File, index: Int, online: Boolean, show: (ImageBitmap) -> Unit) {
+    // Keep one best image per scene in the process; the next Activity can use it on frame one.
+    private data class Cached(val level: Int, val image: ImageBitmap)
+    private val memory = arrayOfNulls<Cached>(scenes.size)
+    fun current(index: Int): ImageBitmap? = memory[index]?.image
+
+    // Called on the Compose dispatcher. Only disk and network work move to IO.
+    suspend fun load(directory: File, index: Int, online: Boolean,
+                     localReady: () -> Unit = {}, show: (ImageBitmap) -> Unit) {
         val layers=scenes[index]
-        var best=-1
+        var best=memory[index]?.level ?: -1
+        memory[index]?.let { show(it.image) }
         suspend fun tryLayer(level: Int, fetch: Boolean): Boolean {
             currentCoroutineContext().ensureActive()
             val image=withContext(Dispatchers.IO) {
@@ -86,12 +94,16 @@ internal object ArtStore {
                 catch (_: IOException) { null }
                 catch (_: SecurityException) { null }
             } ?: return false
-            show(image)
-            best=level
+            val cached=memory[index]
+            if (cached==null || level>cached.level) memory[index]=Cached(level,image)
+            val top=checkNotNull(memory[index])
+            show(top.image)
+            best=top.level
             return true
         }
         // Never replace a sharp cached picture with an earlier stage.
-        for (i in layers.indices.reversed()) if (tryLayer(i,false)) break
+        for (i in layers.lastIndex downTo best+1) if (tryLayer(i,false)) break
+        localReady()
         if (!online) return
         for (backoff in listOf(0L, 2500L, 12000L, 45000L)) {
             if (best==layers.lastIndex) return

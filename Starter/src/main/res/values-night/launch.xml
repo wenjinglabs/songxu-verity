@@ -1,0 +1,5 @@
+<resources>
+    <!-- Match NexioUI 0.1.7 before Compose can read the user's appearance. -->
+    <color name="launch_background">#242424</color>
+    <bool name="launch_light">false</bool>
+</resources>

@@ -171,7 +171,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         instance = WeakReference(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         sharedPreferences = getSharedPreferences("launcher", MODE_PRIVATE)
-        setContentView(binding.root)
+        cn.songxu.download.prepareLauncherWindow(this)
         swapMenus = sharedPreferences.getBoolean("swapMenus", false)
         applyMenuPosition()
         // 协议版本更新后，进程被回收再由系统直接恢复主界面时不会经过启动页：回到启动页重新确认
@@ -180,7 +180,17 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             finish()
             return
         }
-        loadBackground()
+        // Keep the underlying launcher's bindings attached for its callbacks and measurements.
+        // The first visible frame already belongs to Verity, before uiLayout.post can run.
+        binding.root.visibility = View.INVISIBLE
+        val homeScreen = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent { VerityHome(this@MainActivity) { launchVersion(VERITY_ID) } }
+        }
+        verityView = homeScreen
+        setContentView(android.widget.FrameLayout(this).apply {
+            addView(binding.root, -1, -1)
+            addView(homeScreen, -1, -1)
+        })
         ThemeEngine.getInstance().addRefreshListener(themeRefreshListener)
 
         RemoteMod.registerEmptyRemoteMod(
@@ -363,15 +373,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
                 setupAccountDisplay()
                 setupVersionDisplay()
-                root.forEach { it.visibility = View.INVISIBLE }
-                listOf(manage, download, multiplayer, versionCard, start, rightMenu).forEach { it.isVisible = false }
-                verityView = androidx.compose.ui.platform.ComposeView(this@MainActivity).also { screen ->
-                    screen.elevation = 100 * resources.displayMetrics.density
-                    root.addView(screen, ConstraintLayout.LayoutParams(-1, -1))
-                    screen.setContent {
-                        VerityHome(this@MainActivity) { launchVersion(VERITY_ID) }
-                    }
-                }
+
             }
         }
         permissionResultLauncher =
@@ -535,7 +537,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
      *  ThemeEngine 的刷新回调是全局 Handler 异步排队，Activity 销毁后仍未执行的
      *  回调会持有已销毁实例，这里需跳过 */
     private fun loadBackground() {
-        if (isDestroyed || isFinishing) return
+        if (verityView != null || isDestroyed || isFinishing) return
         ImageUtil.loadInto(
             binding.background,
             ThemeEngine.getInstance().getTheme().getBackground(this)
@@ -1272,7 +1274,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     fun shouldPlayVideo(): Boolean {
-        return File(FCLPath.LIVE_BACKGROUND_PATH).exists()
+        return verityView == null && File(FCLPath.LIVE_BACKGROUND_PATH).exists()
     }
 
     fun setupLiveBackground() {

@@ -57,6 +57,6 @@ internal fun LauncherTabs(tab: PlayPage, onTab: (PlayPage) -> Unit) {
     key(tab) {
         BottomBar(items=items, selectedIndex=tabs.indexOf(tab),
             onSelect={ index -> tabs.getOrNull(index)?.let { latest(it) } },
-            tabWidthFraction=1f / items.size, backdrop=backdrop, modifier=Modifier.fillMaxWidth())
+            backdrop=backdrop, modifier=Modifier.fillMaxWidth())
     }
 }

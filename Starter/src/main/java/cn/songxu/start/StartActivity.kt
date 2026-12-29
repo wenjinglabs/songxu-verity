@@ -39,6 +39,7 @@ class StartActivity: ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cn.songxu.download.showLauncherBars(this)
+        cn.songxu.download.prepareLauncherWindow(this)
         val host = this
         val totalMB = (EngineInfo.BYTES + 999999) / 1000000
         val updateBytes = Engine.updateBytes(host)
@@ -61,8 +62,8 @@ class StartActivity: ComponentActivity() {
                         getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false) }
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
                         .safeDrawingPadding().then(if (accepted) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        .padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                        if (accepted) cn.songxu.download.JourneyArt(error.isEmpty(), online=arm64 && canStart)
+                        .padding(horizontal=18.dp,vertical=8.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        if (accepted) cn.songxu.download.JourneyArt(playing=false, online=arm64 && canStart)
                         else NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!arm64) {
                             NexioText("这台设备暂不支持 Verity，请换用 64 位 ARM 安卓手机。", color=NexioTheme.colorScheme.onBackground)
@@ -127,7 +128,9 @@ class StartActivity: ComponentActivity() {
                                     if (Build.VERSION.SDK_INT < 30) {
                                         android10Ready=true
                                     } else {
-                                        startActivity(Intent().setClassName(host,"com.tungsten.fcl.activity.SplashActivity"))
+                                        startActivity(Intent().setClassName(host,"com.tungsten.fcl.activity.SplashActivity")
+                                            .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                                            android.app.ActivityOptions.makeCustomAnimation(host,0,0).toBundle())
                                         finish()
                                     }
                                 } catch (e: Engine.FullRequired) {
@@ -156,7 +159,7 @@ class StartActivity: ComponentActivity() {
                                 if (error.isNotEmpty()) NexioText(error, color=NexioTheme.colorScheme.error)
                             } else if (error.isEmpty()) {
                                 task?.let { job ->
-                                    DownloadStatus(job,"正在检查下载文件…",onStop={ job.stop(); finish() })
+                                    DownloadStatus(job,"正在检查下载文件…",opening=true,onStop={ job.stop(); finish() })
                                 }
                             } else {
                                 NexioText(error,style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)

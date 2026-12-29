@@ -50,7 +50,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
             (pkg.lastUpdateTime > pkg.firstInstallTime || prefs.getLong("requested", -1L) == code)
         val show = remember { updated && prefs.getLong("seen", -1L) != code }
         if (show) {
-            NexioText("已更新到 " + pkg.versionName + " · 游戏和模组可分项查看进度",
+            NexioText("已更新到 " + pkg.versionName + " · 启动过渡和底栏已调整",
                 style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.primary)
             DisposableEffect(code) {
                 prefs.edit().putLong("seen", code).remove("requested").apply()
