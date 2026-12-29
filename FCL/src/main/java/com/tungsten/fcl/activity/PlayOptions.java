@@ -17,13 +17,13 @@ final class PlayOptions {
     };
 
     static void apply(File root, File files, Map<String, ?> prefs) throws IOException {
-        apply(root, files, prefs, 1080);
+        apply(root, files, prefs, 1080, 600, 3, true);
     }
 
-    static void apply(File root, File files, Map<String, ?> prefs, int shortSide) throws IOException {
+    static void apply(File root, File files, Map<String, ?> prefs, int shortSide, int target, int distance, boolean highRefresh) throws IOException {
         Path options = new File(root, "options.txt").toPath();
         List<String> lines = read(options);
-        option(lines, "renderDistance", 3);
+        option(lines, "renderDistance", distance);
         option(lines, "simulationDistance", 5);
         option(lines, "particles", 2);
         option(lines, "graphicsMode", 0);
@@ -45,9 +45,9 @@ final class PlayOptions {
             JsonObject obj = source.isEmpty() ? new JsonObject() : JsonParser.parseString(source).getAsJsonObject();
             if (prefs.containsKey("turn")) obj.addProperty("mouseSensitivity", (int) prefs.get("turn") / 100.0);
             if (prefs.containsKey("opacity")) obj.addProperty("controlsOpacity", (int) prefs.get("opacity"));
-            obj.addProperty("requestMaxRefreshRate", true);
+            obj.addProperty("requestMaxRefreshRate", highRefresh);
             obj.addProperty("forceResolution", false);
-            obj.addProperty("windowScale", Math.max(0.4, Math.min(1.0, 600.0 / Math.max(1, shortSide))));
+            obj.addProperty("windowScale", Math.min(1.0, (double) target / Math.max(1, shortSide)));
             save(menu, java.util.Collections.singletonList(obj.toString()));
         }
 

@@ -82,7 +82,22 @@ internal object ArtStore {
     private val jobs = arrayOfNulls<Job>(scenes.size)
     fun scene(index: Int) = state[index]
 
+    // Both launcher and game run in the same process. Keep verified disk files only while playing.
+    val playing = androidx.compose.runtime.mutableStateOf(false)
+    fun releaseForGame() {
+        playing.value = true
+        for (i in jobs.indices) {
+            jobs[i]?.cancel()
+            jobs[i] = null
+            wantNetwork[i] = false
+            state[i].value = Scene()
+        }
+    }
+
+    fun returnToLauncher() { playing.value = false }
+
     fun request(context: android.content.Context, index: Int, online: Boolean) {
+        if (playing.value) return
         val app = context.applicationContext
         if (online) wantNetwork[index]=true
         val result = state[index]
@@ -121,8 +136,10 @@ internal object ArtStore {
                     for (level in result.value.level+1..layers.lastIndex) read(level,true)
                 }
             } finally {
-                wantNetwork[index]=false
-                result.value=result.value.copy(localReady=true,loading=false)
+                if (isActive) {
+                    wantNetwork[index]=false
+                    result.value=result.value.copy(localReady=true,loading=false)
+                }
             }
         }
     }

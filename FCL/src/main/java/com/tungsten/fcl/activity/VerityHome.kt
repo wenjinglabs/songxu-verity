@@ -73,7 +73,7 @@ internal class GameProgress(private val job: Transfer) : TaskListener() {
     }
 }
 
-internal const val VERITY_ID = "Verity-6.0.0"
+internal const val VERITY_ID = PlayPerformance.VERSION
 
 private const val TABS = "tabs"
 
@@ -382,7 +382,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                     VerityMods.prepare(root) {}
                                     if (mods.stopped) throw Transfer.Stopped()
                                     VerityMods.installDisplay(host, root)
-                                    PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all, host.resources.displayMetrics.widthPixels)
+                                    val perf = PlayPerformance.read(host)
+                                    val screen = host.resources.displayMetrics
+                                    PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all,
+                                        minOf(screen.widthPixels, screen.heightPixels), perf.height, perf.distance, perf.highRefresh)
                                 }
                                 ready=true
                                 mods.finish()

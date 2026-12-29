@@ -519,6 +519,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onResume() {
         super.onResume()
+        cn.songxu.download.ArtStore.returnToLauncher()
         if (verityView != null) updates.resume()
         _uiManager?.onResume()
         if (shouldPlayVideo() && !binding.videoView.isPlaying) {

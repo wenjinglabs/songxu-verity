@@ -50,6 +50,8 @@ import java.util.logging.Level;
 public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextureListener {
 
     private TextureView textureView;
+    private PlayPerformance.Adaptive adaptive;
+    private boolean resumedForPlay;
 
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率投票 */
     @Nullable
@@ -125,6 +127,10 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         menu = menuType == MenuType.GAME ? new GameMenu() : new JarExecutorMenu();
         menu.setup(this, fclBridge);
         GameService.start(this);
+        if (menuType == MenuType.GAME && getIntent().getBooleanExtra("ADAPT_VERITY", false)) {
+            adaptive = new PlayPerformance.Adaptive(this, fclBridge.getScaleFactor());
+            cn.songxu.download.ArtStore.INSTANCE.releaseForGame();
+        }
         textureView = findViewById(R.id.texture_view);
         textureView.setOpaque(true);
         textureView.setAlpha(1.0f);
@@ -255,7 +261,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     }
 
     private boolean isMaxRefreshRateEnabled() {
-        return menu instanceof GameMenu
+        return menu instanceof GameMenu && (adaptive == null || !adaptive.hot())
                 && ((GameMenu) menu).getMenuSetting().isRequestMaxRefreshRate();
     }
 
@@ -380,6 +386,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
         fclBridge.setSurfaceDestroyed(true);
         gameSurface = null;
+        if (adaptive != null) adaptive.reset();
         if (SdlBridge.getSdlEnabled() && SDLActivity.getSDLSurface() != null) {
             SDLActivity.getSDLSurface().surfaceDestroyed();
         }
@@ -392,6 +399,19 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
         if (menuType == MenuType.GAME) {
             ((GameMenu) menu).captureMagnifierFrame();
+            if (adaptive != null && gameSurface != null && textureView.isAvailable()) {
+                int w = textureView.getWidth(), h = textureView.getHeight();
+                boolean wasHot = adaptive.hot();
+                double scale = fclBridge.getScaleFactor();
+                double next = adaptive.frame(scale, Math.min(w, h),
+                        resumedForPlay && hasWindowFocus() && !FCLBridge.FORCE_RESOLUTION);
+                if (wasHot != adaptive.hot()) applyMaxRefreshRatePolicy();
+                if (next != scale) {
+                    // Reuse the same safe-area, input, GLFW and SDL sizing path as rotation.
+                    fclBridge.setScaleFactor(next);
+                    onSurfaceTextureSizeChanged(surfaceTexture, w, h);
+                }
+            }
         }
         if (output == 1) {
             menu.onGraphicOutput();
@@ -404,6 +424,8 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onPause() {
+        resumedForPlay = false;
+        if (adaptive != null) adaptive.reset();
         if (menu != null) {
             menu.onPause();
         }
@@ -422,6 +444,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 1);
         setSdlWindowFocus(true);
         super.onResume();
+        resumedForPlay = true;
     }
 
     @Override

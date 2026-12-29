@@ -395,6 +395,7 @@ class LauncherHelper(
             JVMActivity.setFCLBridge(fclBridge, MenuType.GAME)
             val bundle = Bundle()
             bundle.putString("controller", setting.controller)
+            bundle.putBoolean("ADAPT_VERITY", selectedVersion == com.tungsten.fcl.activity.VERITY_ID)
             bundle.putString("TERRACOTTA_PLAYER", account.username)
             intent.putExtras(bundle)
             LOG.log(Level.INFO, "Start JVMActivity!")

@@ -24,6 +24,7 @@ import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 
 @Composable
 fun JourneyArt(playing: Boolean, online: Boolean = true) {
+    if (ArtStore.playing.value) return
     val context=LocalContext.current.applicationContext
     val choice = LocalAppearance.current.choice
     val first = choice.scene(playing)

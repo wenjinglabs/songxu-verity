@@ -55,6 +55,7 @@ import com.tungsten.fclcore.util.StringUtils;
 import com.tungsten.fclcore.util.gson.JsonUtils;
 import com.tungsten.fclcore.util.io.FileUtils;
 import com.tungsten.fclcore.util.platform.MemoryUtils;
+import com.tungsten.fcl.activity.PlayPerformance;
 import com.tungsten.fclcore.util.platform.OperatingSystem;
 import com.tungsten.fclcore.util.versioning.GameVersionNumber;
 import com.tungsten.fclcore.util.versioning.VersionNumber;
@@ -427,7 +428,8 @@ public class FCLGameRepository extends DefaultGameRepository {
         // 覆盖指向的渲染器已卸载/禁用时视同无覆盖，回到版本设置
         String rendererOverride = profile.getEffectiveRendererOverride(version);
         String rendererId = rendererOverride != null ? rendererOverride : vs.getRenderer();
-        int maxMemory = (int) (getAllocatedMemory(
+        boolean autoVerity = vs.isAutoMemory() && PlayPerformance.VERSION.equals(version);
+        int maxMemory = autoVerity ? PlayPerformance.heapMiB(FCLApp.getAppContext()) : (int) (getAllocatedMemory(
                 vs.getMaxMemory() * 1024L * 1024L,
                 MemoryUtils.getFreeDeviceMemory(FCLApp.getAppContext()) * 1024L * 1024L,
                 vs.isAutoMemory()
@@ -442,7 +444,7 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setJavaArguments(StringUtils.tokenize(vs.getJavaArgs()))
                 .setMaxMemory(maxMemory)
                 // Xms=Xmx 会让 G1 按峰值全量提交物理内存且不收缩堆，白占内存易触发系统杀进程与温控，故 Xms 取小值让堆按需增长
-                .setMinMemory(Math.min(512, maxMemory))
+                .setMinMemory(Math.min(autoVerity && maxMemory <= 1280 ? 384 : 512, maxMemory))
                 // 口径与 JVMActivity surface 回调、GameMenu.refreshWindowsSize 一致：宽度含 cursorOffset
                 .setWidth(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_WIDTH : (int) ((AndroidUtilKt.getScreenWidth() + cursorOffset) * scaleFactor))
                 .setHeight(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_HEIGHT : (int) (AndroidUtilKt.getScreenHeight() * scaleFactor))
