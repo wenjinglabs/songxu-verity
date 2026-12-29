@@ -318,7 +318,12 @@ object InstallerProcessRunner {
                     .putExtra("command", command)
                     .putExtra("java", java)
                     .putExtra(EXTRA_SESSION, sessionId)
-                context.startForegroundService(intent)
+                // The PlayDownloads foreground service already covers this installation.
+                // Starting a second foreground service after Home can be rejected by Android.
+                if (cn.songxu.download.PlayDownloads.running) {
+                    intent.putExtra("verity.parentDownload", true)
+                    context.startService(intent)
+                } else context.startForegroundService(intent)
                 return
             } catch (e: Throwable) {
                 // :jvm 被系统标记 bad 后几分钟内都会拒绝拉起，短暂重试必然失败，

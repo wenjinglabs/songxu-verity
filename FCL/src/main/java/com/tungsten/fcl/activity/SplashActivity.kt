@@ -42,6 +42,7 @@ import java.util.logging.Level
 
 @SuppressLint("CustomSplashScreen")
 class SplashActivity : FCLActivity() {
+    private val downloads = cn.songxu.download.DownloadAccess(this)
     var lwjgl: Boolean = false
     var cacio: Boolean = false
     var cacio17: Boolean = false
@@ -59,6 +60,7 @@ class SplashActivity : FCLActivity() {
         setContentView(ComposeView(this).apply {
             setContent {
                 NexioTheme(isDark = isSystemInDarkTheme()) {
+                    cn.songxu.download.LauncherBarColors(this@SplashActivity)
                     var accepted by remember { mutableStateOf(LegalAgreement.isAccepted(this@SplashActivity)) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
@@ -102,15 +104,19 @@ class SplashActivity : FCLActivity() {
                                         FCLPath.loadPaths(this@SplashActivity)
                                         Logging.start(Paths.get(FCLPath.LOG_DIR))
                                         initState()
-                                        VerityRuntime.install(this@SplashActivity) {
+                                        VerityRuntime.install(this@SplashActivity, {
+                                            runOnUiThread { if (session.active && !isDestroyed) downloads.begin() }
+                                        }) {
                                             status=if (it.contains("%")) "正在检查游戏文件…" else it
                                         }
                                     }
+                                    downloads.end("游戏环境已准备好")
+                                    downloads.resumeWhenVisible()
                                     enterLauncher()
                                 } catch (e: Transfer.Stopped) {
                                     finish()
-                                } catch (e: Exception) { android.util.Log.e("Verity","Startup failed",e); error = playerMessage(e) }
-                                finally { session.finish(); keepScreenOn = false }
+                                } catch (e: Exception) { downloads.end("下载中断，点这里继续"); android.util.Log.e("Verity","Startup failed",e); error = playerMessage(e) }
+                                finally { downloads.end(); session.finish(); keepScreenOn = false }
                             }
                             Spacer(Modifier.weight(1f))
                             if (error.isEmpty()) {
@@ -150,6 +156,7 @@ class SplashActivity : FCLActivity() {
                     }
                 }
             }
+            downloads.resumeWhenVisible()
             startActivity(
                 Intent(this@SplashActivity, MainActivity::class.java),
                 ActivityOptionsCompat.makeCustomAnimation(this@SplashActivity, 0, 0).toBundle()

@@ -58,7 +58,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         repo.getVersion(VERITY_ID).patches.any { it.id=="forge" && it.version=="47.3.19" }
     var account by remember { mutableStateOf(Accounts.getSelectedAccount()?.character.orEmpty()) }
     var nickname by rememberSaveable { mutableStateOf(if (account.isBlank()) PlayerNames.next("") else "") }
-    val validName = nickname.isBlank() || nickname.matches(Regex("[A-Za-z0-9_]{3,16}"))
+    val validName by remember { derivedStateOf {
+        nickname.isBlank() || nickname.matches(Regex("[A-Za-z0-9_]{3,16}"))
+    } }
     var ready by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     var transfer by remember { mutableStateOf<Transfer?>(null) }
@@ -69,7 +71,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     DisposableEffect(Unit) { onDispose { transfer?.stop() } }
     var installing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    val busy = installing || host.verityLaunch.isNotEmpty()
+    // NavDisplay retains entries. Read these as observable state in both the entry and its footer.
+    val busy by remember(host) { derivedStateOf { installing || host.verityLaunch.isNotEmpty() } }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     LaunchedEffect(host) { host.updates.resume() }
@@ -84,13 +87,12 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         ready = installed() && VerityMods.present(repo.getRunDirectory(VERITY_ID))
         loaded = true
     }
-    val cover by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, loaded, ready) {
-        if (loaded && value == null) value = withContext(Dispatchers.IO) {
-            VerityCover.load(host.cacheDir, repo.getRunDirectory(VERITY_ID).resolve("mods"))
-        }
+    val cover by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, host) {
+        value = withContext(Dispatchers.IO) { VerityCover.load(host) }
     }
     val current = host.pages.last()
     NexioTheme(isDark = isSystemInDarkTheme()) {
+        cn.songxu.download.LauncherBarColors(host)
         val styles = NexioTheme.textStyles
         val colors = NexioTheme.colorScheme
         if (!busy && host.launchNotice == null && (current == PlayPage.Home || current == PlayPage.Settings))
@@ -128,7 +130,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             when (page) {
                                 PlayPage.Home -> {
                                     Card(Modifier.fillMaxWidth()) {
-                                        Box(Modifier.fillMaxWidth().heightIn(max=320.dp).aspectRatio(1.38f)
+                                        Box(Modifier.fillMaxWidth().heightIn(max=320.dp).aspectRatio(1.5f)
                                             .background(NexioDarkColorScheme.background)) {
                                             val art = cover
                                             if (art != null) {
@@ -263,6 +265,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     installing=true
                     status="正在准备游戏…"
                     scope.launch {
+                        if (!ready) host.fileDownloads.begin()
                         try {
                             if (!installed()) {
                                 val session=stage("下载游戏文件")
@@ -306,6 +309,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             ready=true
                             mods.finish()
                             transfer=null
+                            status="游戏已准备好"
+                            host.fileDownloads.end("游戏已准备好")
+                            host.fileDownloads.resumeWhenVisible()
                             status="正在准备对话…"
                             val enabled=withContext(Dispatchers.IO) {
                                 try {
@@ -329,8 +335,12 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             deferred=true
                             status="进度已保存，可以稍后继续。"
                         } catch(e: CancellationException) { throw e }
-                        catch(e: Exception) {android.util.Log.e("Verity","Game preparation failed",e); status=playerMessage(e)}
-                        finally { transfer?.finish(); transfer=null; installing=false }
+                        catch(e: Exception) {
+                            android.util.Log.e("Verity","Game preparation failed",e)
+                            status=playerMessage(e)
+                            host.fileDownloads.end("游戏准备中断，点这里重试")
+                        }
+                        finally { host.fileDownloads.end(); transfer?.finish(); transfer=null; installing=false }
                     }
                 },modifier=Modifier.fillMaxWidth(),enabled=loaded && !busy && (account.isNotBlank() || validName),colors=ButtonDefaults.buttonColorsPrimary()) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {

@@ -186,6 +186,8 @@
             android:authorities="${applicationId}.crashreporterinitprovider"
             android:exported="false"
             android:initOrder="101" />
+        <service android:name="cn.songxu.download.PlayDownloads"
+            android:exported="false" android:foregroundServiceType="dataSync" />
     </application>
     <queries>
         <package android:name="net.kdt.pojavlaunch.ffmpeg" />

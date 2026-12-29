@@ -8,8 +8,9 @@ import com.tungsten.fcllibrary.component.theme.ThemeEngine
 open class FCLDialog(context: Context) : AppCompatDialog(context) {
 
     private fun applyFullscreen() {
-        ThemeEngine.getInstance()
-            .applyFullscreen(window, ThemeEngine.getInstance().getTheme().fullscreen)
+        var owner = context
+        while (owner is android.content.ContextWrapper && owner !is android.app.Activity) owner = owner.baseContext
+        if (owner is com.tungsten.fcl.activity.JVMActivity) ThemeEngine.getInstance().applyFullscreen(window, true)
     }
 
     init {

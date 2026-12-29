@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.button.*
@@ -24,6 +22,8 @@ import kotlinx.coroutines.*
 import androidx.activity.ComponentActivity
 
 class StartActivity: ComponentActivity() {
+    private val downloads = cn.songxu.download.DownloadAccess(this)
+
     private fun installAndroid10() {
         if (!packageManager.canRequestPackageInstalls()) {
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
@@ -38,6 +38,7 @@ class StartActivity: ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cn.songxu.download.showLauncherBars(this)
         val host = this
         val totalMB = (EngineInfo.BYTES + 999999) / 1000000
         val arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS
@@ -46,15 +47,7 @@ class StartActivity: ComponentActivity() {
             setContent {
                 val dark = isSystemInDarkTheme()
                 NexioTheme(isDark = dark) {
-                    val background = NexioTheme.colorScheme.background.toArgb()
-                    SideEffect {
-                        window.statusBarColor = background
-                        window.navigationBarColor = background
-                        WindowCompat.getInsetsController(window, window.decorView).apply {
-                            isAppearanceLightStatusBars = !dark
-                            isAppearanceLightNavigationBars = !dark
-                        }
-                    }
+                    cn.songxu.download.LauncherBarColors(host)
                     var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 5) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
@@ -103,12 +96,30 @@ class StartActivity: ComponentActivity() {
                             LaunchedEffect(attempt) {
                                 keepScreenOn=true
                                 val active=Transfer.begin("下载启动组件")
-                            task=active
+                                task=active
+                                if (!Engine.local(host)) downloads.begin()
                                 try {
                                     withContext(Dispatchers.IO) {
                                         check(prefs.edit().putInt("legal_agreement_version",5).commit())
                                         Engine.prepare(host) { if (it==100) active.checking=true }
                                     }
+                                    // Android blocks opening another screen behind an unrelated app.
+                                    // Use that time to fetch the same runtime archive the next screen consumes.
+                                    if (!downloads.visible && Build.VERSION.SDK_INT >= 30 &&
+                                        !getDir("runtime",MODE_PRIVATE).resolve("java/jre17/.verity-ready").isFile) {
+                                        val pack = Transfer.begin("准备游戏环境")
+                                        task = pack
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                cn.songxu.download.RuntimePack.fetch(host) { if (it==100) pack.checking=true }
+                                            }
+                                        } catch (e: java.io.IOException) {
+                                            // The runtime installer also has an upstream mirror.
+                                            android.util.Log.w("Verity","Will resume the runtime in the launcher",e)
+                                        }
+                                    }
+                                    downloads.end("启动组件已准备好")
+                                    downloads.resumeWhenVisible()
                                     if (Build.VERSION.SDK_INT < 30) {
                                         android10Ready=true
                                     } else {
@@ -116,17 +127,18 @@ class StartActivity: ComponentActivity() {
                                         finish()
                                     }
                                 } catch (e: Transfer.Stopped) {
-                                finish()
-                            } catch (e: CancellationException) {
+                                    finish()
+                                } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
+                                    downloads.end("下载中断，点这里继续")
                                     android.util.Log.e("Verity","Preparation interrupted",e)
                                     error=when {
                                         noBackupFilesDir.usableSpace < 220000000L -> "手机空间不足，腾出一些空间再试吧。"
                                         e is SecurityException -> "文件验证失败，请重新下载官方版本。"
                                         else -> "下载中断了。检查网络后可以接着下载。"
                                     }
-                                } finally { active.finish(); keepScreenOn=false }
+                                } finally { task?.finish(); downloads.end(); keepScreenOn=false }
                             }
                             Spacer(Modifier.weight(1f))
                             if (android10Ready) {

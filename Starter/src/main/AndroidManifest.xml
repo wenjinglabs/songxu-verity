@@ -60,5 +60,9 @@
         <service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false" />
         <provider android:name="com.tungsten.fcllibrary.crash.CrashReporterInitProvider"
             android:authorities="${applicationId}.crashreporterinitprovider" android:exported="false" android:initOrder="101" />
+        <service android:name="cn.songxu.download.PlayDownloads"
+            android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="cn.songxu.download.BootstrapDownloads" android:process=":starter"
+            android:exported="false" android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

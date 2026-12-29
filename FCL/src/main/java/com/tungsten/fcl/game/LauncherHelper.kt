@@ -384,6 +384,7 @@ class LauncherHelper(
             bundle.putString("TERRACOTTA_PLAYER", account.username)
             intent.putExtras(bundle)
             LOG.log(Level.INFO, "Start JVMActivity!")
+            MainActivity.getInstance().fileDownloads.resumeWhenVisible()
             context.startActivity(intent)
             if (MainActivity.getInstance().shouldPlayVideo()) {
                 MainActivity.getInstance().mediaPlayer = null

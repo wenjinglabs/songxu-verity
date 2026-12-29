@@ -36,8 +36,10 @@ class ProcessService : Service() {
     }
 
     override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
-        createNotificationChannel()
-        startForeground(1, buildNotification())
+        if (!intent.getBooleanExtra("verity.parentDownload", false)) {
+            createNotificationChannel()
+            startForeground(1, buildNotification())
+        }
         FCLPath.loadPaths(this)
         val command = intent.extras!!.getStringArray("command")
         val java = intent.extras!!.getInt("java")

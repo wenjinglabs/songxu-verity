@@ -9,7 +9,7 @@ import java.util.zip.ZipFile
 internal object VerityRuntime {
     private const val base = "https://raw.githubusercontent.com/FCL-Team/FoldCraftLauncher/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd/FCL/"
     private const val prefix = "assets/app_runtime/lwjgl/3.3.3/natives/arm64-v8a/"
-    @Synchronized fun install(context: Context, progress: (String) -> Unit) {
+    @Synchronized fun install(context: Context, downloading: () -> Unit, progress: (String) -> Unit) {
         val root = File(FCLPath.RUNTIME_DIR)
         val items = context.assets.open("verity-runtime.txt").bufferedReader().useLines { lines ->
             lines.map {
@@ -19,12 +19,9 @@ internal object VerityRuntime {
         }
         val missing = items.filterNot { ResourcePool.valid(root.resolve(it.name()), it) }
         if (missing.isNotEmpty()) {
-            val pack = root.resolve("runtime-arm64-v1.zip")
+            downloading()
             try {
-                cn.songxu.download.ParallelFile(pack,
-                    "https://dl.ggaag.com/verity/packs/v1/runtime-arm64-v1.zip",
-                    61810639L, "18386d08bc8732ea038036f8e5e17541d6c609a74510ef180adc77173d37a7b6"
-                ) { progress("正在准备游戏 $it%") }.download(false)
+                val pack = cn.songxu.download.RuntimePack.fetch(context) { progress("正在准备游戏 $it%") }
                 ZipFile(pack).use { zip ->
                     for (item in missing) {
                         val target = root.resolve(item.name())

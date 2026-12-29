@@ -90,6 +90,9 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
         }
         NexioText(hint,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
         if (!job.stopped && !checking) {
+            if (!job.paused && !job.offline && PlayDownloads.running)
+                NexioText("可以切到其他应用，下载会继续。",style=NexioTheme.textStyles.body2,
+                    color=NexioTheme.colorScheme.onBackground)
             Button({ job.toggle() },Modifier.fillMaxWidth(), colors=if (job.paused) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()) {
                 NexioText(if(job.paused) "继续下载" else "暂停下载")
             }

@@ -44,7 +44,7 @@ public class FCLActivity extends AppCompatActivity {
             com.tungsten.fcl.EngineResources.attachActivity(this);
         }
         ThemeEngine.getInstance().setupThemeEngine(this);
-        ThemeEngine.getInstance().applyFullscreen(getWindow(), ThemeEngine.getInstance().getTheme().isFullscreen());
+        applyWindowMode();
         super.onCreate(savedInstanceState);
         applySavedNightMode();
         DisplayUtil.updateWindowSize(this);
@@ -65,6 +65,14 @@ public class FCLActivity extends AppCompatActivity {
                 activityCallback = null;
             }
         });
+    }
+
+    private void applyWindowMode() {
+        if (this instanceof com.tungsten.fcl.activity.JVMActivity) {
+            ThemeEngine.getInstance().applyFullscreen(getWindow(), true);
+        } else {
+            cn.songxu.download.LauncherBarsKt.showLauncherBars(this);
+        }
     }
 
     protected void applySavedNightMode() {
@@ -90,7 +98,7 @@ public class FCLActivity extends AppCompatActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            ThemeEngine.getInstance().applyFullscreen(getWindow(), ThemeEngine.getInstance().getTheme().isFullscreen());
+            applyWindowMode();
         }
     }
 
@@ -112,6 +120,6 @@ public class FCLActivity extends AppCompatActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        ThemeEngine.getInstance().applyFullscreen(getWindow(), ThemeEngine.getInstance().getTheme().isFullscreen());
+        applyWindowMode();
     }
 }

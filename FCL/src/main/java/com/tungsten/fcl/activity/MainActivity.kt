@@ -164,6 +164,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     internal var verityLaunch by androidx.compose.runtime.mutableStateOf("")
     internal var cancelLaunch: (() -> Unit)? = null
     internal var preparing = false
+    internal val fileDownloads = cn.songxu.download.DownloadAccess(this)
     internal val updates = UpdatePrompt(this)
     private var verityView: View? = null
 
@@ -440,7 +441,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             if (launchNotice != null) launchNotice?.dismiss?.invoke()
             else if (updates.visible) updates.dismiss()
             else if (pages.size > 1) backPage()
-            else if (!preparing && verityLaunch.isBlank()) moveTaskToBack(true)
+            else if (verityLaunch.isBlank()) moveTaskToBack(true)
             return true
         }
         return super.onKeyDown(keyCode, event)
