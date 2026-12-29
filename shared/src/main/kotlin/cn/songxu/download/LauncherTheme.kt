@@ -20,6 +20,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 enum class Brightness(val label: String) { System("跟随系统"), Light("浅色"), Dark("深色") }
+enum class Avatar { Bean, Cloud, Link, Player }
 enum class Cover(val label: String) { Auto("按页面"), First("湖边笑脸"), Second("书中世界") }
 
 enum class Style(val label: String, val accent: Color) {
@@ -34,7 +35,10 @@ data class Appearance(
     val mode: Brightness = Brightness.System,
     val cover: Cover = Cover.Auto,
     val style: Style = Style.Classic,
-    val custom: Int = Style.Classic.accent.toArgb()
+    val custom: Int = Style.Classic.accent.toArgb(),
+    val avatar: Avatar = Avatar.Bean,
+    val bannerFile: String = "",
+    val avatarFile: String = ""
 ) {
     fun scene(playing: Boolean) = when (cover) {
         Cover.First -> 0
@@ -88,17 +92,22 @@ class LauncherAppearance(host: ComponentActivity) {
         Appearance(Brightness.entries.find { it.name == names.first() } ?: Brightness.System,
             Cover.entries.find { it.name == names.getOrNull(1) } ?: Cover.Auto,
             Style.entries.find { it.name == names.getOrNull(2) } ?: Style.Classic,
-            names.getOrNull(3)?.toIntOrNull() ?: Style.Classic.accent.toArgb())
+            names.getOrNull(3)?.toIntOrNull() ?: Style.Classic.accent.toArgb(),
+            Avatar.entries.find { it.name == names.getOrNull(4) } ?: Avatar.Bean,
+            SkinImages.valid(names.getOrNull(5)), SkinImages.valid(names.getOrNull(6)))
     } catch (_: IOException) { Appearance() }
 
     fun refresh() { if (!saveFailed) choice = read() }
 
     fun choose(value: Appearance) {
+        val previous = choice
         choice = value
         saveFailed = try {
             val temp = File(file.parentFile, file.name + ".new")
-            temp.writeText(listOf(value.mode.name, value.cover.name, value.style.name, value.custom).joinToString(","))
+            temp.writeText(listOf(value.mode.name, value.cover.name, value.style.name, value.custom,
+                value.avatar.name, value.bannerFile, value.avatarFile).joinToString(","))
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            SkinImages.discardOld(file.parentFile!!, previous, value)
             false
         } catch (_: IOException) { true }
     }

@@ -166,6 +166,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Premium.restore(this)
         navigation.restore(savedInstanceState?.getString("verity.page")
             ?: savedInstanceState?.getStringArrayList("verity.navigation")?.lastOrNull())
         modpackHandled = savedInstanceState?.getBoolean("modpack_handled") ?: false

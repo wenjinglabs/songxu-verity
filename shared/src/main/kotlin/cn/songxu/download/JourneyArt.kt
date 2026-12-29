@@ -27,9 +27,10 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
     if (ArtStore.playing.value) return
     val context=LocalContext.current.applicationContext
     val choice = LocalAppearance.current.choice
+    val custom = rememberSkinImage(choice.bannerFile)
     val first = choice.scene(playing)
     val main by key(first) { ArtStore.scene(first).collectAsState() }
-    val picture=main.image
+    val picture=custom ?: main.image
     val loading=main.loading
     // Bridge the two processes with the verified local cache. Never hold a frame for a network request.
     val view = LocalView.current
@@ -45,7 +46,10 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
             view.postInvalidateOnAnimation()
         }
     }
-    LaunchedEffect(context,first,online) { ArtStore.request(context,first,online) }
+    LaunchedEffect(context,first,online,custom,choice.bannerFile) {
+        if (choice.bannerFile.isNotEmpty() && custom == null) kotlinx.coroutines.delay(180)
+        if (custom == null) ArtStore.request(context,first,online)
+    }
     Card(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().heightIn(max=310.dp).aspectRatio(1.5f)
             .background(if (picture==null) NexioTheme.colorScheme.surface else NexioDarkColorScheme.background)) {
@@ -58,6 +62,9 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
             } else if (loading) Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(0.45f), null)
             }
+            if (custom != null) Box(Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent,
+                    0.54f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color(0xA0000000))))
             NexioText("嵩序黄豆", modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
                 style=NexioTheme.textStyles.title1, color=if (picture==null) NexioTheme.colorScheme.onSurface else NexioDarkColorScheme.onBackground)
         }

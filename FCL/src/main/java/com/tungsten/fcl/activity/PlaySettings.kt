@@ -65,6 +65,7 @@ internal fun ThemeSettings() {
     var draft by rememberSaveable { mutableIntStateOf(choice.custom) }
     JourneyArt(false)
     BrightnessPicker()
+    SkinOptions()
     NexioText("主题颜色", style=NexioTheme.textStyles.title3, color=colors.onBackground)
     Card(Modifier.fillMaxWidth()) {
         Style.entries.forEach { style ->
@@ -101,11 +102,12 @@ internal fun ThemeSettings() {
     }
     NexioText("页面插画", style=NexioTheme.textStyles.title3, color=colors.onBackground)
     val covers = Cover.entries.map { it.label }
-    SegmentedControl(
+    if (choice.bannerFile.isEmpty()) SegmentedControl(
         options=covers, selectedIndex=choice.cover.ordinal,
         onSelect={ index -> prefs.choose(prefs.choice.copy(cover=Cover.entries[index])) },
         backdrop=remember { emptyBackdrop() }, modifier=selectorWidth(covers)
     )
+    else NexioText("正在使用相册封面",style=NexioTheme.textStyles.body2,color=colors.onBackground)
     if (prefs.saveFailed) NexioText("没有保存成功，请腾出手机空间再选一次。", color=colors.error)
     FlatTextButton("恢复默认主题", { prefs.choose(Appearance()) }, Modifier.fillMaxWidth(), textColor=colors.primary)
 }
@@ -149,7 +151,7 @@ internal fun PlaySettings(host: MainActivity) {
         var large by remember { mutableStateOf(prefs.getBoolean("large_gui",true)) }
         SwitchPreference(title="放大游戏界面", summary="菜单、聊天和物品栏一起放大，下次进游戏生效。",
             checked=large, onCheckedChange={ large=it; prefs.edit().putBoolean("large_gui",it).apply() })
-        ArrowPreference(title="主题", summary=choice.style.label + " · " + choice.mode.label + " · " + choice.cover.label,
+        ArrowPreference(title="主题与皮肤", summary=choice.style.label + " · " + choice.mode.label + " · " + (if(choice.bannerFile.isEmpty()) choice.cover.label else "相册封面"),
             startAction={ Image(NexioIcons.Theme, null, Modifier.size(26.dp), colorFilter=ColorFilter.tint(colors.primary)) },
             onClick={ host.navigation.open(PlayPage.Themes) })
     }

@@ -12,7 +12,7 @@ import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
     Home("首页"), Help("怎么玩"), Settings("设置"), Mine("我的"),
     Friends("好友联机", Home), MineFriends("好友联机", Mine), Roles("换个角色", Home), Progress("游戏准备", Home),
-    Themes("主题", Settings), Chat("Verity 对话", Settings), Updates("软件更新", Settings),
+    MineThemes("主题与皮肤", Mine), Themes("主题与皮肤", Settings), Chat("Verity 对话", Settings), Updates("软件更新", Settings),
     Notices("开源声明", Help);
 
     val tab get() = parent ?: this
@@ -54,10 +54,11 @@ internal fun LauncherTabs(tab: PlayPage, onTab: (PlayPage) -> Unit) {
         }
     }
     val latest by rememberUpdatedState(onTab)
-    val backdrop = remember { emptyBackdrop() }
     // Nexio 0.1.7 also uses the moving capsule to hit-test the next gesture.
     // Start at the committed slot, even if the user immediately taps back.
-    key(tab) {
+    val theme = com.haooz.nexioui.theme.NexioTheme.colorScheme
+    key(tab, theme.background, theme.primary) {
+        val backdrop = remember { emptyBackdrop() }
         BottomBar(items=items, selectedIndex=tabs.indexOf(tab),
             onSelect={ index -> tabs.getOrNull(index)?.let { latest(it) } },
             backdrop=backdrop, modifier=Modifier.fillMaxWidth())

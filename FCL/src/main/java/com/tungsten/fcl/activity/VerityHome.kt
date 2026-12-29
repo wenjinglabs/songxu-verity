@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.text.font.FontWeight
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.*
 import com.haooz.nexioui.overlaydialog.OverlayDialog
@@ -200,6 +201,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                     onClick={ nav.open(PlayPage.Progress) })
                             }
                             if (!busy && loaded) host.updates.UpgradeNote()
+                            if (Premium.offer!=Offer.trial) NexioText("Premium · "+Premium.offer.note,
+                                style=styles.body2,color=colors.onBackground)
                             if (!busy && (status.isNotEmpty() || !loaded)) Column(Modifier.fillMaxWidth(),
                                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
                                 if (!loaded) {
@@ -269,23 +272,23 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
                         }
                         PlayPage.Mine -> {
-                            Card(Modifier.fillMaxWidth()) {
-                                BasicComponent(title=account.ifEmpty { nickname.ifBlank { "还没取名" } },
-                                    summary=if (account.isEmpty()) "首次进入游戏时使用这个名字" else "当前游戏用户名",
-                                    startAction={ Image(NexioIcons.ContactsCircle,null,Modifier.size(40.dp),
-                                        colorFilter=ColorFilter.tint(colors.primary)) })
+                            Row(Modifier.fillMaxWidth().padding(vertical=12.dp),
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                                ProfileAvatar(cn.songxu.download.LocalAppearance.current.choice)
+                                Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    NexioText(account.ifEmpty { nickname.ifBlank { "还没取名" } },
+                                        style=styles.title2, fontWeight=FontWeight.SemiBold, color=colors.onBackground)
+                                    NexioText(if (account.isEmpty()) "首次进入游戏时使用这个名字" else "当前游戏用户名",
+                                        style=styles.body2, color=colors.onSurfaceVariantSummary)
+                                }
                             }
-                            Card(Modifier.fillMaxWidth()) {
-                                BasicComponent(title="Premium 月卡", summary="嵩序联机",
-                                    startAction={ Image(NexioIcons.BankCards,null,Modifier.size(32.dp),
-                                        colorFilter=ColorFilter.tint(colors.primary)) },
-                                    endActions={ NexioText("限时免费",style=styles.body1,color=colors.primary) })
-                                ArrowPreference(title="和朋友一起玩",summary="免开通，不自动扣费",
-                                    onClick={ if (!busy && !preflight) nav.open(PlayPage.MineFriends) })
-                            }
+                            SongxuPremium(monthPass=true, openRooms=if (busy || preflight) null
+                                else ({ nav.open(PlayPage.MineFriends) }),
+                                openSkins={ nav.open(PlayPage.MineThemes) })
                         }
                         PlayPage.Friends, PlayPage.MineFriends -> FriendsPage(host)
-                        PlayPage.Themes -> ThemeSettings()
+                        PlayPage.Themes, PlayPage.MineThemes -> ThemeSettings()
                         PlayPage.Settings -> PlaySettings(host)
                         PlayPage.Chat -> ChatSettings(host)
                         PlayPage.Updates -> {
@@ -331,7 +334,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         }
                     }
                 }
-                if (page == PlayPage.Themes) {
+                if (page == PlayPage.Themes || page == PlayPage.MineThemes) {
                     Button({ nav.back() }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) {
                         NexioText("完成")
                     }
@@ -359,6 +362,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             } finally {
                                 preflightJob = null
                                 preflight = false
+                            }
+                            if (host.friends?.provider==RoomProvider.SONGXU && !Premium.offer.available) {
+                                nav.open(PlayPage.Friends)
+                                return@launch
                             }
                             deferred=false
                             installing=true
@@ -490,7 +497,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 entryProvider = { destination ->
                     NavEntry(destination) { key ->
                         if (key == TABS) {
-                            Column(Modifier.fillMaxSize().background(colors.background),
+                            Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background),
                                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
                                 Crossfade(nav.current.tab, modifier=Modifier.fillMaxWidth().weight(1f),
                                     animationSpec=tween(CUSTOMIZE_COVER_FADE_MILLIS, easing=OobeCubicOutEasing),

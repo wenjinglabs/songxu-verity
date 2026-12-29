@@ -81,7 +81,10 @@ internal object VerityUpdate {
                 }
             }
             check(length in 1..MAX_MANIFEST)
-            VerityRelease.parse(String(buffer, 0, length, Charsets.UTF_8), shell.longVersionCode, shell.versionName.orEmpty())
+            val body=String(buffer, 0, length, Charsets.UTF_8)
+            val release=VerityRelease.parse(body,shell.longVersionCode,shell.versionName.orEmpty())
+            Premium.read(context,JSONObject(body))
+            release
         } finally {
             connection.disconnect()
         }
