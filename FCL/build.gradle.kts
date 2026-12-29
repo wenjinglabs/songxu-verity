@@ -78,8 +78,8 @@ android {
         applicationId = "cn.songxu.verity"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1368
-        versionName = "0.4.4"
+        versionCode = 1369
+        versionName = "0.4.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -109,6 +109,9 @@ android {
         // Match 0.3.0's package and local signer without shipping a debuggable app.
         create("preview") {
             initWith(getByName("fordebug"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "verity-r8.pro")
             isDebuggable = false
             isJniDebuggable = false
             matchingFallbacks += listOf("fordebug", "release")

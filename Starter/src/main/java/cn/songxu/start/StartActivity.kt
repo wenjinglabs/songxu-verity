@@ -59,7 +59,7 @@ class StartActivity: ComponentActivity() {
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
                         .safeDrawingPadding().then(if (accepted) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                        if (accepted) cn.songxu.download.JourneyArt(error.isEmpty())
+                        if (accepted) cn.songxu.download.JourneyArt(error.isEmpty(), online=arm64 && canStart)
                         else NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!arm64) {
                             NexioText("这台设备暂不支持 Verity，请换用 64 位 ARM 安卓手机。", color=NexioTheme.colorScheme.onBackground)

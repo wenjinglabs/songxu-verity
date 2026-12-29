@@ -130,9 +130,6 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         ready = installed() && VerityMods.present(repo.getRunDirectory(VERITY_ID))
         loaded = true
     }
-    val cover by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, host) {
-        value = withContext(Dispatchers.IO) { VerityCover.load(host) }
-    }
     val current = host.pages.last()
     NexioTheme(isDark = isSystemInDarkTheme()) {
         cn.songxu.download.LauncherBarColors(host)
@@ -172,7 +169,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             }
                             when (page) {
                                 PlayPage.Home -> {
-                                    cn.songxu.download.JourneyArt(busy, cover)
+                                    cn.songxu.download.JourneyArt(busy)
                                     if (busy || status.isNotEmpty() || !loaded) Column(Modifier.fillMaxWidth(),
                                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
                                         val session=transfer ?: host.launchFiles

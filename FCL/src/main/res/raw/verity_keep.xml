@@ -1,0 +1,2 @@
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/world_time,@string/world_info_*,@string/launch_*,@string/install_*,@string/download_*,@string/message_*,@string/error_*,@string/task_*" />
