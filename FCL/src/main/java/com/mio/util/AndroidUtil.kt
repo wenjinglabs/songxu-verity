@@ -168,7 +168,7 @@ fun openLink(context: Context, link: String) {
         context.startActivity(Intent.createChooser(intent, ""))
     } else {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("FCL Clipboard", link))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Verity", link))
         Toast.makeText(context, context.getString(R.string.open_link_failed), Toast.LENGTH_LONG)
             .show()
     }

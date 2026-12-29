@@ -1,6 +1,9 @@
 package com.tungsten.fcl.activity
 
 import android.graphics.BitmapFactory
+import android.content.Intent
+import android.net.Uri
+import com.tungsten.fcl.BuildConfig
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -174,6 +177,23 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 BasicComponent(title="移动和转身",summary="按左边的方向键移动，滑动屏幕转身。")
                                 BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入你好，点「确认」发送。")
                             }
+                            FlatTextButton("开源声明", {
+                                val close = { host.launchNotice = null }
+                                val text = host.assets.open("NOTICE-verity.txt").bufferedReader().use {
+                                    it.readText().replace("{version}", BuildConfig.VERSION_NAME)
+                                }
+                                fun open(path: String) {
+                                    try {
+                                        host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                                            "https://github.com/wenjinglabs/songxu-verity/" + path)))
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        host.launchNotice = LaunchNotice("未找到浏览器", "请用浏览器打开 github.com/wenjinglabs/songxu-verity", listOf("返回" to close), close)
+                                    }
+                                }
+                                host.launchNotice = LaunchNotice("开源声明", text,
+                                    listOf("查看本版源码" to { open("tree/v" + BuildConfig.VERSION_NAME) },
+                                        "反馈问题" to { open("issues") }, "返回" to close), close)
+                            }, Modifier.fillMaxWidth(), textColor=colors.primary)
                         }
                     }
                 }

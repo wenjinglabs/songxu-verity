@@ -255,7 +255,7 @@ public class FCLBridge {
 
     public void setPrimaryClipString(String string) {
         ClipboardManager clipboard = (ClipboardManager) FCLApp.getAppContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = ClipData.newPlainText("FCL Clipboard", string);
+        ClipData clip = ClipData.newPlainText("Verity", string);
         clipboard.setPrimaryClip(clip);
     }
 
