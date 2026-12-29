@@ -389,12 +389,15 @@ class LauncherHelper(
             CallbackBridge.nativeSetUseInputStackQueue(version.arguments.isPresent)
             val intent = Intent(context, JVMActivity::class.java)
             fclBridge.scaleFactor = scaleFactor
-            fclBridge.controller = setting.controller
+            val layout = if (selectedVersion == com.tungsten.fcl.activity.VERITY_ID)
+                com.tungsten.fcl.setting.VerityControls.forLaunch(context, setting.controller)
+            else setting.controller
+            fclBridge.controller = layout
             fclBridge.gameDir = repository.getRunDirectory(selectedVersion).absolutePath
             fclBridge.java = javaVersion.getVersion().toString()
             JVMActivity.setFCLBridge(fclBridge, MenuType.GAME)
             val bundle = Bundle()
-            bundle.putString("controller", setting.controller)
+            bundle.putString("controller", layout)
             bundle.putBoolean("ADAPT_VERITY", selectedVersion == com.tungsten.fcl.activity.VERITY_ID)
             bundle.putString("TERRACOTTA_PLAYER", account.username)
             intent.putExtras(bundle)

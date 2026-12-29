@@ -132,6 +132,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     }
     LaunchedEffect(repo) {
         while (!repo.isLoaded || !Controllers.isInitialized()) delay(250)
+        VerityControls.prepare(host)
         ready = installed() && VerityMods.present(repo.getRunDirectory(VERITY_ID))
         loaded = true
         cn.songxu.download.EngineChannel.onHome(host,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
@@ -277,6 +278,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 BasicComponent(title="第一次玩",summary="点「开始游戏」，等手机转成横屏。选「单人游戏」，再点「创建新的世界」。")
                                 BasicComponent(title="继续玩",summary="打开「单人游戏」，选上次的世界。")
                                 BasicComponent(title="移动和转身",summary="按左边的方向键移动，滑动屏幕转身。")
+                                BasicComponent(title="怎么用手电筒？",summary="选中手电筒，对着空处轻点「互动」开灯或关灯。点「换手」把灯放到副手，主手就能拿工具。")
+                                BasicComponent(title="怎么和黄豆互动？",summary="拿着黄豆，对着空处点「互动」可以把它抛出去。「丢弃」要长按，避免误碰。")
                                 BasicComponent(title="怎么用语音？",summary="进入世界点「语音」，准备好语音包后点「同意并开启免提」。以后进世界自动开麦，说完停一下，黄豆会用英语回答，画面上有中文字幕。点「关麦」取消自动开启。")
                                 BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
                             }

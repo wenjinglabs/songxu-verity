@@ -10,6 +10,8 @@ import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import cn.songxu.download.*
+import com.tungsten.fcl.setting.VerityControls
+import com.tungsten.fcl.setting.Profiles
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.button.FlatTextButton
@@ -133,6 +135,17 @@ internal fun PlaySettings(host: MainActivity) {
     Card(Modifier.fillMaxWidth()) {
         ArrowPreference(title="游戏分辨率", summary="${resolution}p · 下次进游戏生效",
             onClick={ choosing=true })
+        if (VerityControls.available) {
+            var explore by remember {
+                val original=Profiles.getSelectedProfile().getVersionSetting(VERITY_ID).controller
+                mutableStateOf(VerityControls.selected(host,original))
+            }
+            SwitchPreference(title="黄豆探险键位",summary="轻点互动开灯，长按才会丢弃。关闭后用原来的键位，下次进游戏生效。",
+                checked=explore, onCheckedChange={
+                    explore=it
+                    prefs.edit().putBoolean(VerityControls.OPTION, it).apply()
+                })
+        }
         var large by remember { mutableStateOf(prefs.getBoolean("large_gui",true)) }
         SwitchPreference(title="放大游戏界面", summary="菜单、聊天和物品栏一起放大，下次进游戏生效。",
             checked=large, onCheckedChange={ large=it; prefs.edit().putBoolean("large_gui",it).apply() })
