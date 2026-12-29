@@ -18,4 +18,24 @@ APK 内的 songxu-dialog.jar 只包含本项目 JoinChat 类和描述文件。�
 
 ## 手机语音
 
-PhoneVoice 在 Android 游戏界面中只使用设备端听写和离线中文朗读，发给本地 DialogServer 的文字与游戏对话共用一个 LocalDialogue 实例。无需修改 Verity 原始模组。
+从本机已校验的 Verity 6.0.0 模组读取 assets/verity/tts/piper.zip，单独核对 SHA-256，使用 Ryan 英文模型。中文显示和英语发音分别来自 verity-lines.txt 和 verity-english.txt，按话题与序号对应。说话时只在内存里保留当前录音，确认发送后才交给本地 DialogServer。
+
+可选下载使用启动组件内的 voice-parts.txt 校验压缩分块和解压后的文件。第三方许可见 assets/voice-notices.txt、assets/COPYING.txt。语音包无需放进安装包。若需要自己构建，在 Android 项目根目录执行以下命令。需要 Android NDK 27，发布自己的分块时请配置自己的下载域名并同步新索引。
+
+```sh
+mkdir -p ../voice
+cd ../voice
+curl -fLO https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.3/sherpa-onnx-v1.13.3-android.tar.bz2
+curl -fLO https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2
+curl -fLO https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.3/sherpa-onnx/c-api/c-api.h
+shasum -a 256 -c <<'HASHES'
+04acacdb5eaa41d814e7792e7906168d147af6023faa9e9caf38b2f321b4cf52  sherpa-onnx-v1.13.3-android.tar.bz2
+2cbd71b640d9c37d3784f29367333a4577b0398b62e9deeed418170b081cba8b  sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2
+587e1039cc4ee242169494f3c0ba5baecc22482341168d88d57db965e1e77fa9  c-api.h
+HASHES
+tar xjf sherpa-onnx-v1.13.3-android.tar.bz2
+tar xjf sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2
+cd -
+bash dialog/voice.sh ../voice
+python3 scripts/pack-voice.py ../voice
+```

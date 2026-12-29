@@ -1,11 +1,9 @@
 package com.tungsten.fcl.activity
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.*
 import android.os.*
-import android.speech.*
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -20,19 +18,22 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import cn.songxu.download.Transfer
+import kotlinx.coroutines.delay
 
-/** Private voice turns use this game's local conversation, never Minecraft's LAN chat. */
+/** A private local turn. Only the explicit Send button submits the editable transcript. */
 internal class PhoneVoice private constructor(private val host:JVMActivity, private val server:DialogServer) {
     companion object {
-        @JvmStatic fun attach(host:JVMActivity):PhoneVoice? {
-            val server=ChatSession.server ?: return null
-            return PhoneVoice(host,server)
-        }
+        @JvmStatic fun attach(host:JVMActivity):PhoneVoice? = ChatSession.server?.let { PhoneVoice(host,it) }
     }
     private val ui=Handler(Looper.getMainLooper())
+    private val worker=HandlerThread("OfflineVoice",Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+    private val io=Handler(worker.looper)
+    private val files=VoiceFiles(host,server.game)
     private val prefs=host.getSharedPreferences("play_options",0)
     private val showButton=prefs.getBoolean("voice_button",true)
     private val read=prefs.getBoolean("read_aloud",true)
@@ -41,181 +42,256 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     private var playing by mutableStateOf(false)
     private var open by mutableStateOf(false)
     private var listening by mutableStateOf(false)
+    private var decoding by mutableStateOf(false)
     private var draft by mutableStateOf("")
-    private var answer by mutableStateOf("")
+    private var answer by mutableStateOf<LocalDialogue.Line?>(null)
     private var hint by mutableStateOf("")
-    private var speechHint by mutableStateOf("")
-    private var recognizer:SpeechRecognizer?=null
-    private var engine:TextToSpeech?=null
-    private var ready=false
-    private var pending=""
-    private val timeout=Runnable { if(listening) finishListening("没听清，请再说一次。") }
-    private val permission=host.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (open && !dead) {
-            if (granted) hint="麦克风已允许。点「说话」开始。"
-            else hint="麦克风未开启，可以打字。"
+    private var job by mutableStateOf<Transfer?>(null)
+    private var ready by mutableStateOf(false)
+    @Volatile private var turn=0
+    @Volatile private var finish=false
+    private var engine=0L // worker only
+    private val unload=Runnable {
+        if(engine!=0L) {
+            VoiceNative.dispose(engine)
+            engine=0L
         }
+    }
+    private val permission=host.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if(open && !dead) hint=if(granted) "已允许。点「说话」开始。" else "麦克风未开启，可以打字。"
     }
 
     init {
-        if (showButton) {
+        if(showButton) {
             val view=ComposeView(host).apply {
                 translationX=resources.displayMetrics.heightPixels * 0.24f
                 setContent {
-                    if (playing || open) NexioTheme(isDark=true) {
-                        Button({ open=true },Modifier.widthIn(min=68.dp)) { NexioText("语音") }
+                    if(playing || open) NexioTheme(isDark=true) {
+                        Button({
+                            open=true
+                            if(!ready && files.installed()) install()
+                        },Modifier.widthIn(min=68.dp)) { NexioText("语音") }
                         if(open) panel()
                     }
                 }
             }
             host.addContentView(view,FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         }
-        if (read) server.onReply=java.util.function.Consumer { text ->
-            ui.post { if (foreground && !dead && !listening && ChatSession.server===server) speak(text) }
+        if(read) server.onReply=java.util.function.Consumer { line ->
+            ui.post {
+                if(foreground && !dead && !open && ChatSession.server===server) {
+                    if(ready) speak(line)
+                    else if(files.installed()) install(line)
+                }
+            }
         }
     }
 
-    fun inWorld(value:Boolean) { if (showButton && playing!=value) playing=value }
+    fun inWorld(value:Boolean) { if(showButton && playing!=value) playing=value }
     fun resume() { foreground=true }
+    private fun cancelTurn() {
+        turn++
+        listening=false
+        decoding=false
+        hint=""
+    }
     fun pause() {
         foreground=false
-        if (listening) finishListening("已停止听写")
-        pending=""
-        engine?.stop()
+        cancelTurn()
+        io.post(unload)
     }
     fun destroy() {
         dead=true
         server.onReply=null
+        job?.stop()
         pause()
+        worker.quitSafely()
         ui.removeCallbacksAndMessages(null)
-        engine?.shutdown()
-        engine=null
+    }
+
+    private fun install(first:LocalDialogue.Line?=null) {
+        if(job!=null || dead || ready || Transfer.current().active) return
+        val active=Transfer.begin("检查语音包")
+        job=active
+        hint=""
+        val id=turn
+        io.post {
+            val ok=try { files.prepare(active); true }
+                catch(_:Exception) { false }
+                catch(_:LinkageError) { false }
+                finally { active.finish() }
+            ui.post done@{
+                if(dead) return@done
+                job=null
+                ready=ok
+                hint=when {
+                    active.stopped -> "下载已暂停，下次可继续。"
+                    !ok -> "语音暂时没准备好。检查网络和剩余空间后重试，也可打字。"
+                    else -> ""
+                }
+                if(ok && foreground && turn==id && read) (if(open) answer else first)?.let { speak(it) }
+            }
+        }
     }
 
     private fun send() {
         val text=draft.trim()
-        if (text.isEmpty() || listening || ChatSession.server!==server) return
-        val addressed=if (prefs.getBoolean("called",false) && !text.startsWith("Verity",true)) "Verity $text" else text
-        answer=server.fromPhone(addressed)
+        if(text.isEmpty() || listening || ChatSession.server!==server) return
+        val addressed=if(prefs.getBoolean("called",false) && !text.startsWith("Verity",true)) "Verity $text" else text
+        val line=server.fromPhone(addressed)
+        answer=line
         draft=""
         hint=""
-        if (read) speak(answer)
+        if(read && ready) speak(line)
     }
 
-    private fun speak(text:String) {
-        if (!foreground || dead || listening || text.isBlank()) return
-        if (ready) {
-            if (engine?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"verity")!=TextToSpeech.SUCCESS)
-                speechHint="朗读失败，请检查离线中文语音包。"
-            return
+    private fun speak(line:LocalDialogue.Line) {
+        if(!foreground || dead || listening || !ready || line.speech().isBlank()) return
+        val id=++turn
+        hint="黄豆正在准备回答…"
+        io.post {
+            if(id!=turn) return@post
+            io.removeCallbacks(unload)
+            val ok=runCatching {
+                if(engine==0L) engine=VoiceNative.create(files.ryan.absolutePath)
+                check(engine!=0L)
+                val rate=IntArray(1)
+                val audio=checkNotNull(VoiceNative.render(engine,line.speech(),rate))
+                if(id==turn) play(id,audio,rate[0])
+            }.isSuccess
+            io.postDelayed(unload,30000)
+            ui.post { if(turn==id) hint=if(ok) "" else "暂时无法播放原声，可以看文字。" }
         }
-        pending=text
-        if (engine!=null) return
-        speechHint="正在准备中文朗读…"
-        try {
-            engine=TextToSpeech(host.applicationContext) { status ->
-                ui.post {
-                    if (dead) return@post
-                    val tts=engine ?: return@post
-                    ready=runCatching {
-                        if(status!=TextToSpeech.SUCCESS) return@runCatching false
-                        val voice=tts.voices.orEmpty().filter { v ->
-                            v.locale.language=="zh" && !v.isNetworkConnectionRequired &&
-                                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty()
-                        }.maxByOrNull { (if(it.locale.country=="CN") 1000 else 0) + it.quality }
-                        voice!=null && tts.setVoice(voice)==TextToSpeech.SUCCESS
-                    }.getOrDefault(false)
-                    speechHint=if(ready) "" else "没有可用的离线中文声音，已保留文字。"
-                    val last=pending
-                    pending=""
-                    if(ready) speak(last)
-                }
-            }
-        } catch (_:RuntimeException) { speechHint="手机暂时无法朗读，仍可看文字。" }
     }
 
-    private fun finishListening(message:String) {
-        ui.removeCallbacks(timeout)
-        val old=recognizer
-        recognizer=null
-        listening=false
-        hint=message
-        runCatching { old?.cancel() }
-        runCatching { old?.destroy() }
+    private fun play(id:Int,audio:FloatArray,rate:Int) {
+        val fmt=AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build()
+        val track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(fmt).setBufferSizeInBytes(maxOf(rate/2,
+                AudioTrack.getMinBufferSize(rate,fmt.channelMask,fmt.encoding))).build()
+        try {
+            if(turn!=id) return
+            track.play()
+            ui.post { if(turn==id) hint="黄豆在说话…" }
+            var offset=0
+            while(offset<audio.size && turn==id) {
+                val n=track.write(audio,offset,minOf(1024,audio.size-offset),AudioTrack.WRITE_BLOCKING)
+                check(n>0)
+                offset+=n
+            }
+            val end=SystemClock.elapsedRealtime()+1000
+            while(turn==id && track.playbackHeadPosition<offset && SystemClock.elapsedRealtime()<end) Thread.sleep(15)
+        } finally { track.release() }
     }
 
     private fun listen() {
-        if (!open || !foreground || dead) return
-        if (Build.VERSION.SDK_INT<31 || !runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(host) }.getOrDefault(false)) {
-            hint="这台手机没有可用的离线听写。可以打字，或用键盘上的麦克风。"
-            return
-        }
+        if(!open || !foreground || dead || !ready) return
         if(host.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        pending=""
-        engine?.stop()
+        val id=++turn
+        finish=false
+        listening=true
+        hint="正在准备麦克风…"
+        io.post {
+            if(id!=turn) return@post
+            unload.run()
+            val result=runCatching { record(id) }
+            ui.post {
+                if(turn==id && foreground && open) {
+                    listening=false
+                    decoding=false
+                    val text=result.getOrNull().orEmpty().trim().take(160)
+                    if(text.isNotEmpty()) draft=text
+                    hint=when {
+                        result.isFailure -> "听写暂不可用，检查麦克风权限或改用文字。"
+                        text.isEmpty() -> "没听清，请再说一次。"
+                        else -> "检查文字后点「发送」。"
+                    }
+                }
+            }
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun record(id:Int):String? {
+        val channel=AudioFormat.CHANNEL_IN_MONO
+        val format=AudioFormat.ENCODING_PCM_16BIT
+        val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,channel,format,
+            maxOf(8192,AudioRecord.getMinBufferSize(16000,channel,format)))
+        val pcm=ShortArray(16000*12)
+        var n=0
         try {
-            val task=SpeechRecognizer.createOnDeviceSpeechRecognizer(host)
-            recognizer=task
-            listening=true
-            hint="正在准备麦克风…"
-            task.setRecognitionListener(object:RecognitionListener {
-                override fun onReadyForSpeech(params:Bundle?) { if (recognizer===task) hint="我在听，请说话。" }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB:Float) {}
-                override fun onBufferReceived(buffer:ByteArray?) {}
-                override fun onEndOfSpeech() { if (recognizer===task) hint="正在识别…" }
-                override fun onPartialResults(partialResults:Bundle?) {}
-                override fun onEvent(eventType:Int,params:Bundle?) {}
-                override fun onError(error:Int) {
-                    if (recognizer!==task) return
-                    finishListening(when(error) {
-                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                            "手机缺少离线普通话识别，请用文字。"
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "请允许麦克风，或改用文字。"
-                        SpeechRecognizer.ERROR_NO_MATCH,SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清，请再说一次。"
-                        else -> "离线听写暂不可用，可以打字。"
-                    })
-                }
-                override fun onResults(results:Bundle?) {
-                    if (recognizer!==task) return
-                    val text=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                    if (text.isNotBlank()) draft=text.take(160)
-                    finishListening(if(text.isBlank()) "没听清，请再说一次。" else "确认文字后点「发送」。")
-                }
-            })
-            ui.postDelayed(timeout,20000)
-            task.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE,"zh-CN")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1)
-            })
-        } catch (_:RuntimeException) { finishListening("无法开始离线听写，请用文字。") }
+            if(turn!=id) return null
+            mic.startRecording()
+            check(mic.recordingState==AudioRecord.RECORDSTATE_RECORDING)
+            ui.post { if(turn==id) hint="我在听，请说普通话。说完停一会儿，或点「说完了」。" }
+            var lastVoice=0
+            val end=SystemClock.elapsedRealtime()+12000
+            while(turn==id && !finish && n<pcm.size && SystemClock.elapsedRealtime()<end) {
+                val len=mic.read(pcm,n,minOf(640,pcm.size-n))
+                check(len>0)
+                var energy=0L
+                for(i in n until n+len) energy+=pcm[i]*pcm[i]
+                n+=len
+                if(energy>len*300L*300) lastVoice=n
+                if(lastVoice>0 && n-lastVoice>19200 && n>28000) break
+            }
+        } finally {
+            runCatching { mic.stop() }
+            mic.release()
+        }
+        if(id!=turn || n<3200) return null
+        ui.post { if(turn==id) { decoding=true; hint="正在听写…" } }
+        return VoiceNative.recognize(files.root.absolutePath,pcm,n)
     }
 
     private fun close() {
         open=false
-        finishListening("")
-        pending=""
-        engine?.stop()
+        cancelTurn()
+    }
+
+    @Composable private fun progress(active:Transfer) {
+        var title by remember(active) { mutableStateOf(active.title) }
+        var ratio by remember(active) { mutableStateOf<Float?>(null) }
+        LaunchedEffect(active) {
+            while(active.active) {
+                val size=active.total
+                ratio=if(size>0) (active.done.toFloat()/size).coerceIn(0f,1f) else null
+                title=when {
+                    active.stopped -> "正在暂停…"
+                    active.retryAt>0 -> "网络慢，正在重试…"
+                    else -> active.title
+                }
+                delay(200)
+            }
+        }
+        NexioText(title+(ratio?.let { "  "+(it*100).toInt()+"%" } ?: ""))
+        LinearProgressIndicator(Modifier.fillMaxWidth(),ratio)
+        Button({active.stop()},Modifier.fillMaxWidth(),enabled=!active.stopped) { NexioText("暂停准备") }
     }
 
     @Composable private fun panel() {
         OverlayDialog(show=true,title="和 Verity 聊天",onDismissRequest={close()}) {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(answer.isNotEmpty()) NexioText(answer,style=NexioTheme.textStyles.body2)
-                NexioText(hint.ifEmpty { "点「说话」开始离线听写，内容不会发给其他玩家。" },style=NexioTheme.textStyles.footnote1)
-                if(speechHint.isNotEmpty()) NexioText(speechHint,style=NexioTheme.textStyles.footnote1)
-                TextField(value=draft,onValueChange={draft=it},label="想对我说什么？",singleLine=true,maxLength=160,modifier=Modifier.fillMaxWidth())
+                answer?.let { NexioText(it.subtitle(),style=NexioTheme.textStyles.body2) }
+                NexioText(hint.ifEmpty { if(ready) "说普通话，听黄豆用英语回答。只有你能看到这段对话。"
+                    else "下载后可以离线说普通话，听黄豆用英语回答。录音不会保存或上传。" },style=NexioTheme.textStyles.footnote1)
+                val active=job
+                if(active!=null) progress(active)
+                else if(!ready) Button({install()},Modifier.fillMaxWidth()) { NexioText("准备离线语音 · 32 MB") }
+                TextField(value=draft,onValueChange={if(!listening) draft=it},label="想对我说什么？",singleLine=true,maxLength=160,modifier=Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button({if(listening) finishListening("已取消听写") else listen()},Modifier.weight(1f)) { NexioText(if(listening) "取消" else "说话") }
+                    if(ready) Button({if(listening) finish=true else listen()},Modifier.weight(1f),enabled=!decoding) {
+                        NexioText(if(decoding) "听写中" else if(listening) "说完了" else "说话")
+                    }
                     Button({send()},Modifier.weight(1f),enabled=!listening && draft.isNotBlank(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("发送") }
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(answer.isNotEmpty()) Button({speak(answer)},Modifier.weight(1f),enabled=!listening) { NexioText("再听一次") }
+                    if(ready && answer!=null) Button({answer?.let { speak(it) }},Modifier.weight(1f),enabled=!listening) { NexioText("再听一次") }
                     Button({close()},Modifier.weight(1f)) { NexioText("回到游戏") }
                 }
             }

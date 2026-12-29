@@ -141,9 +141,9 @@ internal fun ChatSettings(host: MainActivity) {
         SwitchPreference(title="和 Verity 聊天", summary="使用本机台词，不用联网，不限次数。",
             checked=chat, onCheckedChange={ chat=it; prefs.edit().putBoolean("local_chat",it).apply() })
         if (chat) {
-            SwitchPreference(title="游戏里显示语音按钮", summary="点「语音」和我单独聊。听写需要 Android 12 及以上和离线中文识别。",
+            SwitchPreference(title="游戏里显示语音按钮", summary="点「语音」和我单独聊。首次使用时下载普通话听写包。",
                 checked=mic, onCheckedChange={ mic=it; prefs.edit().putBoolean("voice_button",it).apply() })
-            SwitchPreference(title="朗读 Verity 的回复", summary="使用手机的离线中文声音，缺少语音包时仍可看文字。",
+            SwitchPreference(title="朗读 Verity 的回复", summary="先在游戏里点「语音」准备语音包。黄豆说英语，字幕显示中文。",
                 checked=read, onCheckedChange={ read=it; prefs.edit().putBoolean("read_aloud",it).apply() })
         }
         if (chat) SwitchPreference(title="叫名字才回复", summary="开启后，消息里要带上 Verity。",

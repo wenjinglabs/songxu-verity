@@ -8,6 +8,8 @@ import java.util.regex.Pattern;
 
 /** Session-only dialogue. The asset includes alternative replies for each topic. */
 final class LocalDialogue {
+    record Line(String subtitle, String speech) {}
+    private final Map<String,String[]> speech = new HashMap<>();
     private record Entry(String[] keywords, String[] replies) {}
     private final Map<String,Entry> entries = new LinkedHashMap<>();
     private final Map<String,Integer> next = new HashMap<>();
@@ -19,7 +21,13 @@ final class LocalDialogue {
     private static final Pattern PLAYER=Pattern.compile("^<[^>]{1,64}>\\s*");
     private static final Pattern CLEAN=Pattern.compile("[\\p{P}\\p{Z}\\s]+");
 
-    LocalDialogue(InputStream asset, int tone) throws IOException {
+    LocalDialogue(InputStream asset, InputStream english, int tone) throws IOException {
+        try (BufferedReader input=new BufferedReader(new InputStreamReader(english,StandardCharsets.UTF_8))) {
+            for (String line; (line=input.readLine())!=null;) {
+                String[] cols=line.split("\\|",-1);
+                speech.put(cols[0],Arrays.copyOfRange(cols,1,cols.length));
+            }
+        }
         style=Math.max(0,Math.min(2,tone));
         try (BufferedReader input=new BufferedReader(new InputStreamReader(asset,StandardCharsets.UTF_8))) {
             for (String line; (line=input.readLine())!=null;) {
@@ -31,12 +39,15 @@ final class LocalDialogue {
         }
     }
 
-    private String say(String topic) {
+    private Line say(String topic) {
         Entry entry=entries.get(topic);
-        if (entry==null) return "我在听。你想聊点什么？";
+        if (entry==null) return new Line("我在听。你想聊点什么？","I am listening. What is on your mind?");
         int index=next.getOrDefault(topic,style)%entry.replies().length;
         next.put(topic,index+1);
-        return entry.replies()[index].replace("{你}",nickname.isEmpty()?"朋友":nickname);
+        String name=nickname.matches("[a-z]{1,12}") ? nickname : "my friend";
+        String[] voices=speech.get(topic);
+        return new Line(entry.replies()[index].replace("{你}",nickname.isEmpty()?"朋友":nickname),
+            voices!=null && index<voices.length ? voices[index].replace("{you}",name) : "");
     }
 
     private static String content(JsonObject obj) {
@@ -51,7 +62,7 @@ final class LocalDialogue {
         return out.toString();
     }
 
-    synchronized String reply(JsonArray messages) {
+    synchronized Line reply(JsonArray messages) {
         String raw="";
         for (int i=messages.size()-1;i>=0;i--) {
             if (!messages.get(i).isJsonObject()) continue;
@@ -74,10 +85,10 @@ final class LocalDialogue {
             return say("named");
         }
         if (plain.contains("我叫什么") || plain.contains("我的名字") || plain.contains("我叫啥"))
-            return nickname.isEmpty() ? "还没告诉我呢。说一句「我叫小木」试试。" : say("remember");
+            return nickname.isEmpty() ? new Line("还没告诉我呢。说一句「我叫小木」试试。","You have not told me yet. Tell me your name.") : say("remember");
         if ((story>0 && plain.matches("好|好的|想|要|想听|跟上去")) || plain.matches("然后呢|接着呢|继续|还有呢|后来呢|接着讲|再讲|下一步呢")) {
             if (story>0) {
-                String part=say("part"+story);
+                Line part=say("part"+story);
                 if (++story>2) story=0;
                 return part;
             }

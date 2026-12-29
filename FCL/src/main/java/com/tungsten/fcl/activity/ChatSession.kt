@@ -26,7 +26,9 @@ internal object ChatSession {
             return
         }
         val tone=context.getSharedPreferences("play_options",0).getInt("tone",0)
-        val bridge=DialogServer(context.assets.open("verity-lines.txt").use { LocalDialogue(it,tone) })
+        val bridge=DialogServer(context.assets.open("verity-lines.txt").use { lines ->
+            context.assets.open("verity-english.txt").use { LocalDialogue(lines,it,tone) }
+        },root)
         val last=addon.toPath()
         val temp=Files.createTempFile(last.parent,"dialog",".tmp")
         try {

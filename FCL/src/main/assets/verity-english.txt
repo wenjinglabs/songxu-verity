@@ -1,0 +1,54 @@
+hello|Hello, {you}. Up the mountain or down to the river today?|I'm here, {you}. How was your day?|Adventure team, assemble! Where to first, Captain?
+named|Got it, {you}. Let's travel together.|Nice to meet you, {you}.|Aye, Captain! I'll remember that name.
+remember|You're {you}. I haven't forgotten.|Of course I remember, {you}.|I remember, {you}! Do I get a cookie?
+back|There you are, {you}. Remember our trail?|Welcome back. Take your time. I'm still here.|The captain's back! What's the plan?
+ambient|Listen. Even the sound of water can guide you through a cave.|It's been a long walk. Let's sit for a bit.|If you find two flowers, plant one by our cottage.
+who|I'm Verity. I like hearing stories from the road.|I'm Verity. Call me if you get lost.|Verity here! Great at talking, terrible at mining for you.
+ability|I can talk about adventures, tell stories, and remember your name while we play.|Ask me about your first night, or tell me how you feel.|Ask for a story, then ask me to go on. No peeking at the ending!
+story|Once there was a cabin with no door. Every night another torch appeared in the window. Want to hear more?|In a forest stood a house with no door. Every night a new torch lit the window. Ask me to go on.|A riddle! A cabin has no door, yet a new torch appears every day. Who lights them? Ask me to continue.
+part1|Behind the house I found footprints leading underground. Shall we follow them?|Below the window, footprints stopped at a mossy stone. Something tapped softly underneath.|I moved a stone behind the cabin and found a tunnel! Ready for the last part?
+part2|A lost miner lived below. He filled the window with torches so others could find their way home.|A miner came home through a tunnel. Each night he lit another lamp to guide late travelers.|A miner used a secret tunnel! Doors let zombies in, he said, but lights lead friends home.
+other|I didn't quite get that. Building, mining, or a story?|I haven't learned that one yet. Could you say it another way?|You got me! How about asking where to find diamonds?|I only caught a little. Was that about our last adventure?|Sometimes I run out of words. Want a joke?
+first|Get wood, make a crafting table and a wooden pick. Find shelter you can seal before dark.|No rush. Gather wood, stone and food so you can rest easy tonight.|First day challenge! Make a stone pick, get food, and build a tiny home.
+home|Find flat ground near water. Start with room for a bed and a chest.|Put a window by your door. You can watch the sunrise when you wake up.|Start with a box. Add a sloped roof and flowerpots. Home sweet home!
+night|No bed? Dig a shelter two blocks high, seal it, and light a torch.|Find a safe corner. If no monsters are close, sleep until morning.|No heroics tonight! Shut the door and sort your inventory.
+bed|Three matching blocks of wool in a row, with three planks underneath.|Monsters nearby keep you awake. Check the walls and roof.|Never sleep in the Nether or the End. Beds explode there!
+wood|Hold the break button on a tree trunk. Craft the logs into planks.|Two planks, one above the other, make sticks.|Collect the saplings too. Grow a forest by your door!
+craft|Fill all four crafting slots in your inventory with planks.|Place your crafting table and tap it to use all nine slots.|Four slots too small? Four planks buy you nine!
+torch|Coal over a stick. Charcoal works too.|No coal? Smelt logs into charcoal and make torches.|Place torches on your right going in. Keep them on your left going home.
+stone|Three planks across the top, two sticks down the middle. A wooden pick.|Mine stone with a wooden pick. Three cobblestone blocks get you a stone pick.|Swap those planks for three cobblestone blocks. Stone pick, done!
+furnace|Eight cobblestone blocks around the outside. Leave the center empty.|What you're cooking goes on top. Fuel goes below.|Short on coal? Planks burn too!
+mine|Bring torches, food and a spare pick. Dig stairs, never straight down.|Note the entrance coordinates. Leave a clear marker at each fork.|Leave space in your pack or you'll be throwing out stone when you strike gold!
+diamond|Look near Y minus fifty eight. Bring an iron pick and watch for lava.|Use an iron pick or better. A stone pick won't get you diamonds.|Found diamonds? Check around them first. Lava might be waiting underneath!
+iron|Use a stone pick or better. Smelt the raw iron in a furnace.|Look for exposed iron in the mountains. Pack a snack first.|Three iron ingots and two sticks, and you're ready to hunt diamonds!
+hunger|Look for hay bales. Turn them into wheat for bread.|Cook your meat before you go. It'll keep you full longer.|Three wheat in a row. Fresh bread! Just let me smell it.
+farm|Till dirt near water with a hoe, then plant your seeds.|Wait until the wheat turns golden before you harvest.|Water reaches four blocks away. Try a nine by nine farm!
+animals|Hold wheat and cows and sheep will follow.|Build a fence before bringing them home. Remember the gate.|Seeds for chickens, carrots for pigs. Now you know what gifts to bring!
+pet|Give a wolf bones. A red collar means you've tamed it.|Hold raw cod or salmon, and wait for the cat to come to you.|Let's name our new friend. I vote for Potato!
+creeper|Hear a hiss? Move away first. Look back later.|Face it with your shield up. Stay away from the house.|Cats scare creepers. We definitely need a cat!
+skeleton|Block the arrow and move in right after it shoots.|Get behind a tree. Don't stand out in the open.|Make it turn a corner. That's your chance to get close!
+zombie|Back into a narrow passage so they can't surround you.|Avoid them if you can. Light up the house and the doorstep.|Shield up, then strike when it gets close. Don't invite the whole crowd!
+enderman|Avoid eye contact. Hide under a roof two blocks high.|Eyes down. If it chases you, stand in water.|Too tall for a two block shelter! Being tall has its problems.
+lava|Carry water in the Overworld. Block off any lava you uncover.|Step back onto a safe block. Water won't work in the Nether.|Don't jump across lava. Crouch and build a bridge slowly.
+lost|Did you save your coordinates? Get somewhere safe and check them.|Make camp for now. In daylight, climb up and look for a familiar river.|Take a screenshot of your doorstep coordinates next time. A regular compass points to world spawn!
+dead|Grab food and tools before going back into danger.|It's all right. Take your time. Where were you last?|Rescue team, move out! Grab the good stuff. We can mine more stone.
+nether|Frame an opening two wide and three high with obsidian. Light it with flint and steel.|Mark your portal. Bring cobblestone and flint and steel.|Wear gold around piglins. Even then, keep your hands off their chests!
+dragon|Use eyes of ender to find the stronghold. Bring a bow, arrows and water.|Watch the edge. Get your footing, then destroy the healing crystals.|Move in when the dragon lands. Back off when it flies. Dodge that purple breath!
+village|A villager's workstation can tell you their profession.|Villages have beds and farms. Close the door at night.|Fletchers sometimes trade emeralds for sticks. Money does grow on trees!
+redstone|Try a lever, redstone dust and a lamp in a simple circuit.|Start with one working lamp, then extend the wire.|Signal falling short? Add a repeater facing the right way.
+where|I'm here in the chat. Even when you can't see me, you can talk to me.|I hear you. Build your home first. No need to keep looking for me.|I'm hiding between the lines. Just call my name!
+help|Get somewhere safe. Are you lost, is it dark, or are there monsters?|I can offer advice. Tell me if you're lost or hungry.|Hide first! I can guide you, but you do the digging.
+friend|Sure. Follow your path. Call me whenever you want to talk.|Of course. I'll listen to your stories along the way.|Deal! You explore and I'll give every hill a weird name.
+fear|Stop somewhere bright. Go on when you're ready.|I'm here. If it feels uncomfortable, pause and rest.|Light up the cabin tonight. Adventure can wait until tomorrow.
+sad|Let's stop walking. Want to tell me what happened?|It's been a hard day, {you}. It's okay to build nothing today.|The team is taking a break. Sit by the river or hear a little story?
+happy|That's worth remembering. How did you do it?|Hearing that makes me happy for you.|Yes! Put up a sign right here to celebrate!
+like|I'll remember those words, {you}.|Thank you. I'm glad I get to travel with you.|A compliment! That's one extra point of luck today!
+thanks|You're welcome. Travel safely.|I'm glad I could help, {you}.|Anytime! Tell me when you find another beautiful view.
+sorry|It's okay. Let's keep going.|Thanks for saying that. No hard feelings.|All forgotten! Where to next?
+joke|Why is a chest so quiet? The moment it opens up, everyone sees its secrets.|A sheep asked what to wear today. I said, how about the sweater you knitted yourself?|I gave my pickaxe a holiday. Finally, it said, a day without hitting rock bottom!
+morning|Morning. Which way shall we go today?|Good morning, {you}. Let's eat before we leave.|The sun's on duty! Let's get outside.
+bye|Leave a light on the way home. See you soon.|Good night, {you}. Tell me about your adventures next time.|That's a wrap! Save your world. We'll pick up here next time.
+follow|I can talk and give advice, but I can't play for you.|I can explain how. What materials are you looking for?|I'll do the thinking, you do the building. What's missing?
+talk|Wondering how many doors one tree could make. What about you?|Doing well, thanks for asking. What's on your mind?|I'm naming our cottage! How about the Block Inn?
+yes|It's settled then.|Sure. We'll go at your pace.|Let's go! Remember the torches.
+no|Let's take another path.|That's fine. Let me know when you're ready.|Plan canceled! We've got options.

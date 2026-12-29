@@ -10,9 +10,11 @@ final class DialogServer extends NanoHTTPD {
     private final LocalDialogue dialogue;
     private final String secret = "sxlocal_"+UUID.randomUUID().toString().replace("-","");
 
-    DialogServer(LocalDialogue dialogue) {
+    final File game;
+    DialogServer(LocalDialogue dialogue, File game) {
         super("127.0.0.1",0);
         this.dialogue=dialogue;
+        this.game=game;
     }
 
     void connect(File root) throws IOException {
@@ -27,9 +29,9 @@ final class DialogServer extends NanoHTTPD {
         return response;
     }
 
-    volatile java.util.function.Consumer<String> onReply;
+    volatile java.util.function.Consumer<LocalDialogue.Line> onReply;
 
-    String fromPhone(String text) {
+    LocalDialogue.Line fromPhone(String text) {
         JsonObject input = new JsonObject();
         input.addProperty("role", "user");
         input.addProperty("content", "<Player> " + text);
@@ -38,12 +40,12 @@ final class DialogServer extends NanoHTTPD {
         return dialogue.reply(messages);
     }
 
-    private Response message(String text) {
-        java.util.function.Consumer<String> listener = onReply;
+    private Response message(LocalDialogue.Line text) {
+        java.util.function.Consumer<LocalDialogue.Line> listener = onReply;
         if (listener != null) listener.accept(text);
         JsonObject reply = new JsonObject(), choice = new JsonObject(), item = new JsonObject();
         item.addProperty("role","assistant");
-        item.addProperty("content",text);
+        item.addProperty("content",text.subtitle());
         choice.addProperty("index",0);
         choice.add("message",item);
         choice.addProperty("finish_reason","stop");
@@ -73,6 +75,6 @@ final class DialogServer extends NanoHTTPD {
             return reject(Response.Status.BAD_REQUEST);
         }
         try { return message(dialogue.reply(messages)); }
-        catch (RuntimeException ex) { return message("没听清，再说一次好吗？"); }
+        catch (RuntimeException ex) { return message(new LocalDialogue.Line("没听清，再说一次好吗？","Could you say that again?")); }
     }
 }
