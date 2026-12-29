@@ -34,6 +34,30 @@ internal class UpdatePrompt(private val host: MainActivity) {
     private var work: Job? = null
     private var lastCheck: Long? = null
     private var waitingForPermission = false
+    private val prefs by lazy { host.getSharedPreferences("verity_updates", 0) }
+    private var awaitingInstall = false
+    private var returnedWithoutInstalling by mutableStateOf(false)
+
+    @Suppress("DEPRECATION")
+    private fun installed() = host.packageManager.getPackageInfo(host.packageName, 0)
+
+    @Composable
+    fun UpgradeNote() {
+        val pkg = remember { installed() }
+        val code = pkg.longVersionCode
+        val updated = code == BuildConfig.VERSION_CODE.toLong() &&
+            pkg.versionName == BuildConfig.VERSION_NAME &&
+            (pkg.lastUpdateTime > pkg.firstInstallTime || prefs.getLong("requested", -1L) == code)
+        val show = remember { updated && prefs.getLong("seen", -1L) != code }
+        if (show) {
+            NexioText("已更新到 " + pkg.versionName + " · 游戏和模组可分项查看进度",
+                style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.primary)
+            DisposableEffect(code) {
+                prefs.edit().putLong("seen", code).remove("requested").apply()
+                onDispose { }
+            }
+        }
+    }
     var visible by mutableStateOf(false)
         private set
 
@@ -46,6 +70,16 @@ internal class UpdatePrompt(private val host: MainActivity) {
     }
 
     fun resume() {
+        if (awaitingInstall) {
+            awaitingInstall = false
+            val target = release
+            if (target != null && installed().longVersionCode < target.code) {
+                returnedWithoutInstalling = true
+                stage = Stage.READY
+                visible = true
+                return
+            }
+        }
         if (visible || work?.isActive == true || host.preparing || host.verityLaunch.isNotEmpty()) return
         val elapsed = SystemClock.elapsedRealtime()
         if (lastCheck?.let { elapsed - it < 30 * 60_000L } == true) return
@@ -58,18 +92,22 @@ internal class UpdatePrompt(private val host: MainActivity) {
     suspend fun beforePlay(): Boolean {
         if (postponed && lastCheck?.let { SystemClock.elapsedRealtime() - it < 30 * 60_000L } == true) return true
         if ((postponed || release == null) && stage != Stage.CHECKING) checkLatest(false)
-        if (stage == Stage.CHECKING) withTimeoutOrNull(1800L) { work?.join() }
+        // Timeout only the wait. The Activity owns the check, even during game preparation.
+        if (stage == Stage.CHECKING) withTimeoutOrNull(4000L) { work?.join() }
+        if (stage == Stage.CHECKING) return !visible
         if (postponed) return true
         if (release != null && stage != Stage.ERROR) {
             visible = true
             return false
         }
-        dismiss()
-        return true
+        return !visible
     }
 
     fun dismiss() {
-        if (release != null && visible) postponed = true
+        if (release != null && visible) {
+            postponed = true
+            lastCheck = SystemClock.elapsedRealtime()
+        }
         visible = false
         work?.cancel()
         if (stage == Stage.GETTING || stage == Stage.VERIFYING) stage = Stage.OFFER
@@ -82,20 +120,31 @@ internal class UpdatePrompt(private val host: MainActivity) {
             return
         }
         postponed = false
-        lastCheck = SystemClock.elapsedRealtime()
+        lastCheck = null
+        returnedWithoutInstalling = false
         visible = manual
         stage = Stage.CHECKING
         release = null
         work = host.lifecycleScope.launch {
             try {
                 val next = runInterruptible(Dispatchers.IO) {
-                    VerityUpdate.latest().also { VerityUpdate.clean(host, it) }
+                    val result = try {
+                        VerityUpdate.latest()
+                    } catch (e: java.io.IOException) {
+                        if (manual || Thread.currentThread().isInterrupted) throw e
+                        Thread.sleep(700)
+                        VerityUpdate.latest()
+                    }
+                    VerityUpdate.clean(host, result)
+                    result
                 }
+                lastCheck = SystemClock.elapsedRealtime()
                 if (next == null) {
                     stage = Stage.CURRENT
                 } else {
                     release = next
                     stage = Stage.OFFER
+                    visible = true
                     if (VerityUpdate.wifi(host) || VerityUpdate.apk(host, next).exists()) {
                         download(next, auto = true)
                     } else visible = true
@@ -148,9 +197,11 @@ internal class UpdatePrompt(private val host: MainActivity) {
                 stage = Stage.READY
                 if (!host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
                 val uri = FileProvider.getUriForFile(host, host.packageName + ".provider", VerityUpdate.apk(host, next))
+                prefs.edit().putLong("requested",next.code.toLong()).apply()
                 host.startActivity(Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                awaitingInstall = true
                 visible = false
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -173,7 +224,10 @@ internal class UpdatePrompt(private val host: MainActivity) {
 
     @Composable
     fun ManualCheck() {
-        FlatTextButton("检查更新 · " + BuildConfig.VERSION_NAME, {
+        val current = remember { installed().versionName }
+        NexioText("当前版本 " + current, style=NexioTheme.textStyles.body2,
+            color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        FlatTextButton("检查更新", {
             if (!host.preparing) checkLatest(true)
         },
             Modifier.fillMaxWidth(), textColor = NexioTheme.colorScheme.primary)
@@ -186,10 +240,11 @@ internal class UpdatePrompt(private val host: MainActivity) {
         val title = if (next == null) "检查更新" else "Verity " + next.version
         val message = when (stage) {
             Stage.CHECKING -> "正在检查新版本…"
-            Stage.CURRENT -> "已经是最新版本了。"
+            Stage.CURRENT -> "当前版本 " + BuildConfig.VERSION_NAME + "，已经是最新版。"
             Stage.OFFER -> "发现新版本，约 ${next?.sizeMB} MB。现在下载可能会用手机流量。"
             Stage.GETTING -> "正在$transferLabel $percent%"
-            Stage.READY -> "新版本已准备好。更新会保留你的角色和存档。"
+            Stage.READY -> if (returnedWithoutInstalling) "安装还没完成，当前仍是 " + BuildConfig.VERSION_NAME + "。可以继续安装。"
+                else "下载完成，请在系统安装页确认更新。角色和存档会保留。"
             Stage.PERMISSION -> "请在下一页允许 Verity 安装应用，打开后返回这里继续。"
             Stage.VERIFYING -> "正在检查安装包…"
             Stage.ERROR -> error
@@ -197,7 +252,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
         }
         val action = when (stage) {
             Stage.OFFER -> "下载更新"
-            Stage.READY -> "安装更新"
+            Stage.READY -> if (returnedWithoutInstalling) "继续安装" else "安装更新"
             Stage.PERMISSION -> "去允许"
             Stage.ERROR -> "重试"
             else -> null

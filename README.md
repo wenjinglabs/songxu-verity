@@ -2,7 +2,7 @@
 
 在 Android 手机上玩 Verity 模组的非官方启动器。打开后点「开始游戏」，软件会准备需要的文件，在进入游戏时自动切成横屏。
 
-[下载 Android 0.4.9 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.9/Verity-0.4.9.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
+[下载 Android 0.4.10 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.10/Verity-0.4.10.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
 
 ## 第一次玩
 
@@ -22,7 +22,7 @@
 
 ## 源码和许可
 
-此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.9](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.9)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
+此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.10](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.10)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
 
 基于 [Fold Craft Launcher](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，遵循 [GPL-3.0](LICENSE)。2026 年 12 月 29 日，嵩序科技修改了启动流程、界面、触控配置、资源处理、对话和更新功能。使用 [NexioUI](https://github.com/HaoZai000/NexioUI) 组件。原项目署名及相关说明保留于 [上游文档](docs/upstream/README.md)。
 

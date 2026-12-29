@@ -179,6 +179,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 when (page) {
                                     PlayPage.Home -> {
                                         cn.songxu.download.JourneyArt(busy)
+                                        if (!busy && loaded) host.updates.UpgradeNote()
                                         if (busy || status.isNotEmpty() || !loaded) Column(Modifier.fillMaxWidth(),
                                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
                                             val session=transfer ?: host.launchFiles

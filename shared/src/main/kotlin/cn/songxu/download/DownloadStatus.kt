@@ -58,9 +58,9 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
     }
     val now=tick
     val local=job.checking
-    val parts=job.components
-    val running=parts.filter { it.started && !it.ready }
     val file=job.currentFile()
+    val parts=file?.parts?.takeIf { it.isNotEmpty() } ?: job.components
+    val running=parts.filter { it.started && !it.ready }
     val total=file?.total ?: job.total
     val done=(file?.done ?: job.done).coerceIn(0,total.coerceAtLeast(0))
     val ratio=if (total>0) done.toFloat()/total else null
@@ -92,7 +92,7 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
             NexioText("已就绪 $ready / ${parts.size} 项" + if(names.isEmpty()) "" else "  ·  $names",
                 style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
         }
-        if (job.fileCount>0) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
+        if (job.fileCount>0 && file==null) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
         val steps=job.processors
         val current=job.processed
         if (steps>current) {
@@ -109,7 +109,7 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
             steps>current && file==null && total==0L -> "安装完成后会自动继续。"
             job.lastRead==0L -> "正在连接，下载进度会自动保存。"
             total==0L && speed>0 -> "本次已下载 "+volume(job.network.get())+"  ·  "+volume(speed)+"/s"
-            speed>0 -> volume(speed)+"/s"+if (file==null && total>done) "  ·  预计还要 "+remaining((total-done)/speed) else ""
+            speed>0 -> volume(speed)+"/s"+if ((file==null || parts.isNotEmpty()) && total>done) "  ·  预计还要 "+remaining((total-done)/speed) else ""
             total==0L && job.network.get()>0 -> "本次已下载 "+volume(job.network.get())
             else -> "正在连接，下载进度会自动保存。"
         }

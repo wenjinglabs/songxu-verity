@@ -239,6 +239,8 @@ public class FileDownloadTask extends FetchTask<Void> {
             } catch (CancellationException ex) {
                 throw ex;
             } catch (Exception ex) {
+                if (ex instanceof IOException failure && cn.songxu.download.ParallelFile.indexed(length,expected)
+                        && !String.valueOf(ex.getMessage()).contains("Range mismatch, HTTP 200")) throw failure;
                 // Range support varies by mirror. Continue with FCL's original connection.
                 Logging.LOG.log(Level.FINE, "Using sequential download for " + file.getName(), ex);
                 return false;

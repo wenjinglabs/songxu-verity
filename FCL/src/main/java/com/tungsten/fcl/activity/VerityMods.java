@@ -64,8 +64,10 @@ public final class VerityMods {
                 percent -> report.accept(Math.min(99,percent)+"%")).download(false);
         } catch (InterruptedException | java.util.concurrent.CancellationException e) {
             throw e;
-        } catch (Exception unavailable) {
-            job.phase("下载 Verity","已切换下载线路",main.bytes(),false);
+        } catch (IOException unavailable) {
+            // Never abandon resumable blocks on ordinary interruptions.
+            if (!String.valueOf(unavailable.getMessage()).contains("Range mismatch, HTTP 200")) throw unavailable;
+            job.phase("下载 Verity","当前线路仅支持普通下载",main.bytes(),false);
             ResourcePool.download(dir, new Item[]{main}, report);
         }
         job.phase("下载模组配套文件","角色动画和对话设置",files[1].bytes()+files[2].bytes(),false);

@@ -12,7 +12,28 @@ import java.util.function.IntConsumer;
 
 /** Immutable HTTPS objects. The caller supplies the exact size and the digest from the signed app. */
 public final class ParallelFile {
-    private static final int BLOCK = 4 * 1024 * 1024, LANES = 8;
+    static final int BLOCK = 4 * 1024 * 1024;
+    private static final int LANES = 8;
+    private final ArchiveProgress archive;
+    private ThreadPoolExecutor workers;
+    private int successes;
+
+    public static boolean indexed(long length,String hash) {
+        return ArchiveIndex.find(length,hash)!=null;
+    }
+
+    // Reduce connections after errors or sustained low throughput, then ramp up gradually.
+    private synchronized void adjust(boolean good) {
+        if (archive==null || workers==null || workers.isShutdown()) return;
+        int n=workers.getCorePoolSize();
+        if (!good) {
+            successes=0;
+            workers.setCorePoolSize(Math.max(1,n/2));
+        } else if (++successes>=3) {
+            successes=0;
+            workers.setCorePoolSize(Math.min(workers.getMaximumPoolSize(),n+1));
+        }
+    }
     private static final int SHARD = 32 * 1024 * 1024;
     private final String url, digest;
     private final long size;
@@ -38,6 +59,7 @@ public final class ParallelFile {
         this.url = url;
         this.size = size;
         this.digest = digest;
+        archive=ArchiveIndex.find(size,digest);
         this.progress = progress;
         this.parts = new File(target.getParentFile(), target.getName() + "." + digest.substring(0,16) + ".parts");
         this.counts = new long[(int)((size+BLOCK-1)/BLOCK)];
@@ -70,6 +92,7 @@ public final class ParallelFile {
     private File piece(int i) { return new File(parts,i+".part"); }
     private synchronized void report(int i, long count) {
         counts[i] = count;
+        if (archive!=null) archive.update(i,count,false);
         long sum=0;
         for (long v : counts) sum+=v;
         if (trackBytes) task.bytes(sum,size);
@@ -91,11 +114,14 @@ public final class ParallelFile {
         File dst=piece(i);
         if (dst.length()>length) Files.delete(dst.toPath());
         report(i,dst.length());
+        if (dst.length()==length && checked(i,dst,length)) return;
         int maxAttempts=task.active && (trackBytes || grouped!=null) ? 6 : 3;
         for (int attempt=1; attempt<=maxAttempts; attempt++) {
             check();
             long n=dst.length();
-            if (n==length) return;
+            if (n==length && checked(i,dst,length)) return;
+            n=dst.length();
+            long started=Transfer.now();
             long start=offset-shardStart+n, end=offset-shardStart+length-1;
             task.check();
             HttpURLConnection c=(HttpURLConnection)source.openConnection();
@@ -126,9 +152,12 @@ public final class ParallelFile {
                         report(i,n+=got);
                     }
                 }
+                if (!checked(i,dst,length)) throw new IOException("Damaged block "+i);
+                adjust(Transfer.now()-started<12000);
                 return;
             } catch (IOException ex) {
                 check();
+                adjust(false);
                 if (attempt==maxAttempts || ex.getMessage()!=null &&
                         (ex.getMessage().contains("Range mismatch, HTTP 200") || ex.getMessage().contains("ENOSPC"))) throw ex;
                 c.disconnect();
@@ -137,13 +166,47 @@ public final class ParallelFile {
             } finally { live.remove(c); c.disconnect(); }
         }
     }
+    private boolean checked(int i,File dst,long length) throws IOException {
+        if (archive==null) return true;
+        if (valid(dst,length,archive.hashes[i])) {
+            archive.update(i,length,true);
+            return true;
+        }
+        Files.deleteIfExists(dst.toPath());
+        report(i,0);
+        return false;
+    }
+
+    // Reuse the good regions of an existing damaged file without modifying the original.
+    private void salvage() throws IOException {
+        if (archive==null || !target.isFile() || target.length()!=size) return;
+        Files.createDirectories(parts.toPath());
+        if (trackBytes) task.phase("检查可复用的部分","只补下载损坏的文件块",size,true);
+        try (InputStream in=new BufferedInputStream(new FileInputStream(target))) {
+            byte[] buf=new byte[BLOCK];
+            for (int i=0;i<counts.length;i++) {
+                check();
+                int length=(int)Math.min(BLOCK,size-(long)i*BLOCK);
+                new DataInputStream(in).readFully(buf,0,length);
+                MessageDigest md=hash(archive.hashes[i]);
+                md.update(buf,0,length);
+                if (matches(md,archive.hashes[i])) {
+                    try (OutputStream out=new FileOutputStream(piece(i))) { out.write(buf,0,length); }
+                }
+                if (trackBytes) task.advance(length);
+            }
+        }
+    }
     private void clear() {
         for (int i=0; i<counts.length; i++) piece(i).delete();
         parts.delete();
     }
     private void fetch() throws Exception {
         Files.createDirectories(parts.toPath());
-        ExecutorService pool=Executors.newFixedThreadPool(Math.min(LANES,counts.length));
+        int max=Math.min(LANES,counts.length);
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(archive==null ? max : Math.min(4,max),
+                max,0L,TimeUnit.MILLISECONDS,new LinkedBlockingQueue<>());
+        workers=pool;
         CompletionService<Void> tasks=new ExecutorCompletionService<>(pool);
         try {
             for (int i=0;i<counts.length;i++) {
@@ -202,6 +265,7 @@ public final class ParallelFile {
             progress.accept(100);
             return;
         }
+        salvage();
         for (int round=0;round<2;round++) {
             if (trackBytes) task.phase(downloadTitle,"",size,false);
             Arrays.fill(counts,0);
@@ -209,10 +273,18 @@ public final class ParallelFile {
                 long length=Math.min(BLOCK,size-(long)i*BLOCK);
                 if(piece(i).length()<=length) counts[i]=piece(i).length();
             }
-            report(0,counts[0]);
-            fetch();
+            if (archive!=null) {
+                for (int i=0;i<counts.length;i++) archive.update(i,counts[i],false);
+                task.archive=archive;
+            }
+            try {
+                report(0,counts[0]);
+                fetch();
+            } finally {
+                if (archive!=null && task.archive==archive) task.archive=null;
+            }
             boolean ok=assemble(readOnly);
-            clear();
+            if (ok || archive==null) clear();
             if (ok) { progress.accept(100); return; }
             shown=-1;
         }

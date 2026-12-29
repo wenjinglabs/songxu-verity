@@ -22,7 +22,12 @@ public final class Transfer {
     public static final class FileProgress {
         public final String name;
         public final long done, total;
+        public final List<Component> parts;
         public FileProgress(String name, long done, long total) {
+            this(name,done,total,Collections.emptyList());
+        }
+        FileProgress(String name,long done,long total,List<Component> parts) {
+            this.parts=parts;
             this.name=name;
             this.done=done;
             this.total=total;
@@ -49,7 +54,10 @@ public final class Transfer {
         part.bytes=bytes;
     }
     public volatile java.util.function.Supplier<FileProgress> focus;
+    volatile ArchiveProgress archive;
     public FileProgress currentFile() {
+        ArchiveProgress currentArchive=archive;
+        if (currentArchive!=null) return currentArchive.snapshot();
         java.util.function.Supplier<FileProgress> source=focus;
         if (!components.isEmpty() || source==null || checking || (fileCount>0 && files<fileCount)) return null;
         return source.get();
