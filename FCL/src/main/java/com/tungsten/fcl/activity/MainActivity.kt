@@ -430,7 +430,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (launchNotice != null) launchNotice?.dismiss?.invoke()
             else if (updates.visible) updates.dismiss()
-            else if (verityPage != 0) verityPage = if (verityPage == 8) 7 else if (verityPage >= 4) 2 else 0
+            else if (verityPage != 0) verityPage = if (verityPage >= 4) 2 else 0
             else if (!preparing && verityLaunch.isBlank()) moveTaskToBack(true)
             return true
         }

@@ -180,7 +180,7 @@ public class DefaultLauncher {
         res.addDefault("-Dos.version=Android-", Build.VERSION.RELEASE);
         res.addDefault("-Dorg.lwjgl.opengl.libname=", "${gl_lib_name}");
         res.addDefault("-Dorg.lwjgl.egl.libname=", "${egl_lib_name}");
-        res.addDefault("-Dorg.lwjgl.openal.libname=", context.getApplicationInfo().nativeLibraryDir + "/libopenal.so");
+        res.addDefault("-Dorg.lwjgl.openal.libname=", com.tungsten.fcl.FCLApp.libraries(context) + "/libopenal.so");
         res.addDefault("-Dorg.lwjgl.freetype.libname=", FCLPath.LWJGL_DIR + "/" + lwjglVersion + "/natives/" + Architecture.archAsStringAndroid(Architecture.getDeviceArchitecture()) + "/libfreetype.so");
         res.addDefault("-Dorg.lwjgl.librarypath=", FCLPath.LWJGL_DIR + "/" + lwjglVersion + "/natives/" + Architecture.archAsStringAndroid(Architecture.getDeviceArchitecture()));
         res.addDefault("-Dorg.lwjgl.system.allocator=", "system");
@@ -201,7 +201,7 @@ public class DefaultLauncher {
         if (jnaVersion != null && !jnaVersion.isEmpty()) {
             libJna = new File(libJna, jnaVersion);
         }
-        res.addDefault("-Djna.boot.library.path=", libJna.exists() ? libJna.getAbsolutePath() : context.getApplicationInfo().nativeLibraryDir);
+        res.addDefault("-Djna.boot.library.path=", libJna.exists() ? libJna.getAbsolutePath() : com.tungsten.fcl.FCLApp.libraries(context));
 
         // Fix 1.7.2 Forge
         if (repository.getGameVersion(version).isPresent() && repository.getGameVersion(version).get().equals("1.7.2")) {

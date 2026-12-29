@@ -1,0 +1,102 @@
+package cn.songxu.download
+
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.progressindicator.LinearProgressIndicator
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+private fun volume(n: Long): String = when {
+    n >= 1_000_000 -> String.format(Locale.ROOT,"%.1f MB",n/1e6)
+    n >= 1_000 -> "${n/1000} KB"
+    else -> "$n B"
+}
+
+private fun remaining(seconds: Long): String = when {
+    seconds < 60 -> "${seconds.coerceAtLeast(1)} 秒"
+    seconds < 3600 -> "${seconds/60} 分 ${seconds%60} 秒"
+    else -> "${seconds/3600} 小时 ${seconds%3600/60} 分"
+}
+
+/** Layout shared by the bootstrap, runtime, mod and optional local chat screens. */
+@Composable
+fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
+    val network=LocalContext.current.getSystemService(ConnectivityManager::class.java)
+    var tick by remember(job) { mutableLongStateOf(Transfer.now()) }
+    var speed by remember(job) { mutableLongStateOf(0) }
+    LaunchedEffect(job) {
+        var before=job.network.get()
+        var then=Transfer.now()
+        while (job.active) {
+            val caps=network?.getNetworkCapabilities(network.activeNetwork)
+            job.networkAvailable(caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true)
+            tick=Transfer.now()
+            val elapsed=tick-then
+            if (elapsed >= 1000) {
+                val received=job.network.get()
+                val now=(received-before)*1000/elapsed
+                speed=when {
+                    job.paused || job.offline || tick-job.lastRead>3500 -> 0
+                    speed==0L -> now
+                    else -> (speed*2+now)/3
+                }
+                before=received
+                then=tick
+            }
+            delay(300)
+        }
+    }
+    val total=job.total
+    val done=job.done.coerceIn(0,total.coerceAtLeast(0))
+    val ratio=if (total>0) done.toFloat()/total else null
+    val retry=(job.retryAt-tick+999)/1000
+    val checking=!job.paused && !job.offline && (job.checking || (done>0 && done==total && job.fileCount==0))
+    val retrying=retry>0 && (job.lastRead==0L || tick-job.lastRead>1000)
+    val title=when {
+        job.stopped -> "正在保存进度…"
+        job.paused -> "下载已暂停"
+        job.offline && !checking -> "等待网络连接"
+        retrying -> "网络不稳定，${retry} 秒后重试"
+        checking -> message.ifBlank { "正在检查文件…" }
+        else -> job.title
+    }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            NexioText(title,Modifier.weight(1f),style=NexioTheme.textStyles.title3)
+            if (ratio!=null) NexioText("${if(done==total) 100 else (ratio*100).toInt().coerceAtMost(99)}%",style=NexioTheme.textStyles.title3)
+        }
+        LinearProgressIndicator(Modifier.fillMaxWidth(),ratio)
+        if (total>0) NexioText("${volume(done)} / ${volume(total)}",style=NexioTheme.textStyles.body1)
+        if (job.fileCount>0) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2)
+        val hint=when {
+            job.stopped -> "下次可以接着下载。"
+            job.paused -> "已下载的部分会保留。"
+            job.offline && !checking -> "连上网络后会自动继续。"
+            retrying -> "不用从头下载。"
+            checking -> "准备好后会自动继续。"
+            speed>0 -> volume(speed)+"/s"+if (total>done) "  ·  预计还要 "+remaining((total-done)/speed) else ""
+            total==0L && job.network.get()>0 -> "本次已下载 "+volume(job.network.get())
+            else -> "正在连接，下载进度会自动保存。"
+        }
+        NexioText(hint,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        if (!job.stopped && !checking) {
+            Button({ job.toggle() },Modifier.fillMaxWidth(), colors=if (job.paused) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()) {
+                NexioText(if(job.paused) "继续下载" else "暂停下载")
+            }
+            if (!job.paused && retrying && !job.offline)
+                FlatTextButton("立即重试",{ job.retryNow() },Modifier.fillMaxWidth(),textColor=NexioTheme.colorScheme.primary)
+            if (onStop!=null && (job.paused || job.offline))
+                FlatTextButton("稍后再下",onStop,Modifier.fillMaxWidth(),textColor=NexioTheme.colorScheme.primary)
+        }
+    }
+}

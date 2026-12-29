@@ -205,6 +205,47 @@ public class FileDownloadTask extends FetchTask<Void> {
         }
     }
 
+    private static final Object[] locks = new Object[32];
+    static { Arrays.setAll(locks, n -> new Object()); }
+
+    /** Preserve large, checksummed downloads across an interrupted install. Small objects
+     * are already stored individually in FCL's repository. Never combine unverified mirrors. */
+    @Override
+    protected boolean resumeLargeFile(URLConnection conn,long length) throws IOException {
+        if (!cn.songxu.download.Transfer.current().active || integrityCheck==null ||
+                !integrityCheckHandlers.isEmpty() || !"https".equals(conn.getURL().getProtocol())
+                || !(conn instanceof HttpURLConnection http)
+                || !"bytes".equalsIgnoreCase(http.getHeaderField("Accept-Ranges"))) return false;
+        String expected=integrityCheck.getChecksum().toLowerCase(Locale.ROOT);
+        if (!expected.matches("[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{128}")) return false;
+        synchronized (locks[expected.hashCode() & 31]) {
+            File dir=new File(com.tungsten.fcl.FCLApp.getAppContext().getNoBackupFilesDir(),"game-downloads");
+            File cached=new File(dir,expected);
+            try {
+                new cn.songxu.download.ParallelFile(cached,conn.getURL().toExternalForm(),length,expected,
+                        pct -> setDownloadedBytes(pct*length/100)).withinGroup().download(false);
+                // Retain FCL's consistency checks even when the wire format was a set of ranges.
+                try (Context context=getContext(conn,false,null); InputStream in=new java.io.FileInputStream(cached)) {
+                    byte[] buffer=new byte[131072];
+                    for (int n; (n=in.read(buffer))!=-1;) context.write(buffer,0,n);
+                    context.withResult(true);
+                }
+                cached.delete();
+                http.disconnect();
+                return true;
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new CancellationException();
+            } catch (CancellationException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                // Range support varies by mirror. Continue with FCL's original connection.
+                Logging.LOG.log(Level.FINE, "Using sequential download for " + file.getName(), ex);
+                return false;
+            }
+        }
+    }
+
     @Override
     protected void beforeDownload(URL url) {
         Logging.LOG.log(Level.FINER, "Downloading " + url + " to " + file);
@@ -258,6 +299,22 @@ public class FileDownloadTask extends FetchTask<Void> {
                     handler.checkIntegrity(temp, file.toPath());
                 }
 
+                // Do not publish corrupt cache files or remove a good destination.
+                try {
+                    // Integrity check
+                    if (integrityCheck != null) {
+                        integrityCheck.performCheck(digest);
+                    } else if (bmclapiHash != null) {
+                        // 没有显式校验值时以 BMCLAPI 哈希兜底，防止节点切换/重试后落下损坏的文件
+                        String actualHash = Hex.encodeHex(bmclapiDigest.digest());
+                        if (!bmclapiHash.equalsIgnoreCase(actualHash))
+                            throw new ChecksumMismatchException("SHA-1", bmclapiHash, actualHash);
+                    }
+
+                } catch (IOException e) {
+                    Files.deleteIfExists(temp);
+                    throw e;
+                }
                 Files.deleteIfExists(file.toPath());
                 if (!FileUtils.makeDirectory(file.getAbsoluteFile().getParentFile()))
                     throw new IOException("Unable to make parent directory " + file);
@@ -266,16 +323,6 @@ public class FileDownloadTask extends FetchTask<Void> {
                     FileUtils.moveFile(temp.toFile(), file);
                 } catch (Exception e) {
                     throw new IOException("Unable to move temp file from " + temp + " to " + file, e);
-                }
-
-                // Integrity check
-                if (integrityCheck != null) {
-                    integrityCheck.performCheck(digest);
-                } else if (bmclapiHash != null) {
-                    // 没有显式校验值时以 BMCLAPI 哈希兜底，防止节点切换/重试后落下损坏的文件
-                    String actualHash = Hex.encodeHex(bmclapiDigest.digest());
-                    if (!bmclapiHash.equalsIgnoreCase(actualHash))
-                        throw new ChecksumMismatchException("SHA-1", bmclapiHash, actualHash);
                 }
 
                 if (caching && integrityCheck != null) {
@@ -531,6 +578,7 @@ public class FileDownloadTask extends FetchTask<Void> {
                 while (pos <= chunk.end) {
                     if (isCancelled())
                         throw new CancellationException();
+                    cn.songxu.download.Transfer.current().check();
                     int len = stream.read(buffer, 0, (int) Math.min(buffer.length, chunk.end - pos + 1));
                     if (len == -1)
                         break;

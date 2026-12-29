@@ -1,5 +1,6 @@
 package com.tungsten.fcl.activity;
 
+import cn.songxu.download.Transfer;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
@@ -14,6 +15,7 @@ public final class ResourcePool {
     private final Consumer<String> progress;
     private final Map<String,Long> counts = new HashMap<>();
     private final long total;
+    private final Transfer task=Transfer.current();
     private int previous = -1;
     private ResourcePool(File root, Item[] items, Consumer<String> progress) {
         this.root=root;
@@ -23,6 +25,7 @@ public final class ResourcePool {
     private synchronized void update(Item item, long bytes) {
         counts.put(item.name, bytes);
         long done=counts.values().stream().mapToLong(Long::longValue).sum();
+        if (total>3000000 && !item.name.endsWith(".apk")) task.bytes(done,total);
         int percent=(int)(done*100/total);
         if(percent!=previous) {
             previous=percent;
@@ -47,6 +50,7 @@ public final class ResourcePool {
         File temp=new File(destination.getPath()+".part");
         for(int attempt=0;attempt<3;attempt++) {
             if(Thread.interrupted()) throw new InterruptedException();
+            if (!updateApk) task.check();
             HttpURLConnection c=(HttpURLConnection)new URL(item.url).openConnection();
             try {
                 long start=temp.length();
@@ -67,6 +71,7 @@ public final class ResourcePool {
                     byte[] buf=new byte[131072];
                     for(int n;(n=in.read(buf))!=-1;) {
                         if(Thread.interrupted()) throw new InterruptedException();
+                        if (!updateApk) { task.check(); task.received(n); }
                         start+=n;
                         if(start>item.bytes) throw new IOException(item.name+" 超出预期大小");
                         out.write(buf,0,n);
@@ -79,7 +84,8 @@ public final class ResourcePool {
                 return;
             } catch(IOException failure) {
                 if(attempt==2) throw failure;
-                Thread.sleep(600L*(attempt+1));
+                if (task.active && !updateApk) task.retry(attempt+1);
+                else Thread.sleep(600L*(attempt+1));
             } finally {c.disconnect();}
         }
     }

@@ -17,7 +17,36 @@ internal object VerityRuntime {
                 ResourcePool.Item(name, size.toLong(), base + url, hash)
             }.toList().toTypedArray()
         }
-        ResourcePool.download(root, items) { progress("正在准备游戏 "+it.substringBefore("%")+"%") }
+        val missing = items.filterNot { ResourcePool.valid(root.resolve(it.name()), it) }
+        if (missing.isNotEmpty()) {
+            val pack = root.resolve("runtime-arm64-v1.zip")
+            try {
+                cn.songxu.download.ParallelFile(pack,
+                    "https://dl.ggaag.com/verity/packs/v1/runtime-arm64-v1.zip",
+                    61810639L, "18386d08bc8732ea038036f8e5e17541d6c609a74510ef180adc77173d37a7b6"
+                ) { progress("正在准备游戏 $it%") }.download(false)
+                ZipFile(pack).use { zip ->
+                    for (item in missing) {
+                        val target = root.resolve(item.name())
+                        val partial = File(target.path + ".part")
+                        target.parentFile!!.mkdirs()
+                        val entry = checkNotNull(zip.getEntry(item.name()))
+                        check(entry.size == item.bytes())
+                        zip.getInputStream(entry).use { input -> partial.outputStream().use { input.copyTo(it) } }
+                        check(ResourcePool.valid(partial, item))
+                        check(partial.renameTo(target))
+                    }
+                }
+                pack.delete()
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Verity", "Retrying from upstream", e)
+                ResourcePool.download(root, missing.toTypedArray()) { progress("正在准备游戏 "+it.substringBefore("%")+"%") }
+            }
+        }
         val aar = root.resolve("archives/lwjgl.aar")
         ZipFile(aar).use { zip ->
             val files = zip.entries().asSequence().filter { it.name.startsWith(prefix) && !it.isDirectory }.toList()

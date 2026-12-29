@@ -9,7 +9,8 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.button.*
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.progressindicator.LinearProgressIndicator
+import cn.songxu.download.Transfer
+import cn.songxu.download.DownloadStatus
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.SharedPreferences
@@ -61,6 +62,8 @@ class SplashActivity : FCLActivity() {
                     var accepted by remember { mutableStateOf(LegalAgreement.isAccepted(this@SplashActivity)) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
+                    var transfer by remember { mutableStateOf<Transfer?>(null) }
+                    DisposableEffect(Unit) { onDispose { transfer?.stop() } }
                     var status by remember { mutableStateOf("正在准备游戏…") }
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
                         .safeDrawingPadding().padding(22.dp), verticalArrangement=Arrangement.spacedBy(18.dp)) {
@@ -92,22 +95,28 @@ class SplashActivity : FCLActivity() {
                         } else {
                             LaunchedEffect(attempt) {
                                 keepScreenOn = true
+                                val session=Transfer.begin("准备游戏环境")
+                                transfer=session
                                 try {
                                     withContext(Dispatchers.IO) {
                                         FCLPath.loadPaths(this@SplashActivity)
                                         Logging.start(Paths.get(FCLPath.LOG_DIR))
                                         initState()
-                                        VerityRuntime.install(this@SplashActivity) { status=it }
+                                        VerityRuntime.install(this@SplashActivity) {
+                                            status=if (it.contains("%")) "正在检查游戏文件…" else it
+                                        }
                                     }
                                     enterLauncher()
+                                } catch (e: Transfer.Stopped) {
+                                    finish()
                                 } catch (e: Exception) { android.util.Log.e("Verity","Startup failed",e); error = playerMessage(e) }
-                                finally { keepScreenOn = false }
+                                finally { session.finish(); keepScreenOn = false }
                             }
                             Spacer(Modifier.weight(1f))
-                            NexioText(status, style=NexioTheme.textStyles.title3)
                             if (error.isEmpty()) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth(),if ("%" in status) status.substringBefore("%").substringAfterLast(" ").toFloatOrNull()?.div(100f) else null)
-                                NexioText("准备好后会自动打开。", style=NexioTheme.textStyles.body2)
+                                transfer?.let { session ->
+                                    DownloadStatus(session,status,onStop={ session.stop(); finish() })
+                                }
                             } else {
                                 NexioText(error.take(160), color=NexioTheme.colorScheme.error)
                                 Button({ error=""; attempt++ }, Modifier.fillMaxWidth()) { NexioText("再试一次") }

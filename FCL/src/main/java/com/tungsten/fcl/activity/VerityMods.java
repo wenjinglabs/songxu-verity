@@ -26,7 +26,18 @@ public final class VerityMods {
     }
 
     public static synchronized void prepare(File root, Consumer<String> report) throws Exception {
-        ResourcePool.download(new File(root, "mods"), files, report);
+        File dir = new File(root, "mods");
+        Item main = files[0];
+        try {
+            new cn.songxu.download.ParallelFile(new File(dir, main.name()), main.url(), main.bytes(), main.hash(),
+                percent -> report.accept(Math.min(99,percent)+"%")).download(false);
+            ResourcePool.download(dir, new Item[]{files[1],files[2]}, text -> report.accept("99%"));
+            report.accept("100%");
+        } catch (InterruptedException | java.util.concurrent.CancellationException e) {
+            throw e;
+        } catch (Exception unavailable) {
+            ResourcePool.download(dir, files, report);
+        }
         File options = new File(root, "options.txt");
         if (options.createNewFile()) {
             try (Writer out = new FileWriter(options)) {

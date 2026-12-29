@@ -157,7 +157,7 @@ public class FCLauncher {
     }
 
     private static String appendCommonPaths(StringBuilder sb, Context context, String pluginLibPath, String lwjglVersion) {
-        String nativeDir = context.getApplicationInfo().nativeLibraryDir;
+        String nativeDir = com.tungsten.fcl.FCLApp.libraries(context);
         String libDirName = is64BitsDevice() ? "lib64" : "lib";
         String split = ":";
 
@@ -223,8 +223,8 @@ public class FCLauncher {
         }
         envMap.put("HOME", config.getLogDir());
         envMap.put("JAVA_HOME", config.getJavaPath());
-        envMap.put("FCL_NATIVEDIR", config.getContext().getApplicationInfo().nativeLibraryDir);
-        envMap.put("POJAV_NATIVEDIR", config.getContext().getApplicationInfo().nativeLibraryDir);
+        envMap.put("FCL_NATIVEDIR", com.tungsten.fcl.FCLApp.libraries(config.getContext()));
+        envMap.put("POJAV_NATIVEDIR", com.tungsten.fcl.FCLApp.libraries(config.getContext()));
         envMap.put("DRIVER_PATH", DriverPlugin.getSelected().getPath());
         // 自定义驱动加载参数：linkerhook 按 DRIVER_LIB 加载驱动库（Turnip/panvk 等），
         // GPU 门控按 DRIVER_GPU 判定家族（adreno/mali/any）
@@ -650,7 +650,7 @@ public class FCLauncher {
     }
 
     private static void setupGraphicAndSoundEngine(FCLConfig config, FCLBridge bridge) {
-        String nativeDir = config.getContext().getApplicationInfo().nativeLibraryDir;
+        String nativeDir = com.tungsten.fcl.FCLApp.libraries(config.getContext());
 
         bridge.dlopen(nativeDir + "/libopenal.so");
         if (!config.getRenderer().getPath().isEmpty()) {

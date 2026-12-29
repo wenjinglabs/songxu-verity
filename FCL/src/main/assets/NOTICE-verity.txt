@@ -2,7 +2,7 @@
 
 嵩序科技于 2026 年 12 月 29 日在 Fold Craft Launcher（FCL-Team）的基础上修改了启动界面、资源下载、触控设置、对话和更新功能。
 
-启动器按 GNU GPL 第 3 版发布，不提供担保。原项目及各组件保留各自的署名和许可证，包括 HMCL、PojavLauncher、Boat、NexioUI 和 llama.cpp。完整许可证见安装包 assets/COPYING.txt 和项目的 LICENSE。
+启动器按 GNU GPL 第 3 版发布，不提供担保。原项目及各组件保留各自的署名和许可证，包括 HMCL、PojavLauncher、Boat 和 NexioUI。完整许可证见安装包 assets/COPYING.txt 和项目的 LICENSE。
 
 本版源码
 https://github.com/wenjinglabs/songxu-verity/tree/v{version}

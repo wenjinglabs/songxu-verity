@@ -33,7 +33,7 @@ internal fun PlaySettings(host: MainActivity) {
             quality[prefs.getInt("quality", 1)] + " · 调整能看多远、画面有多细致",
             speed[prefs.getInt("speed", 1)] + " · 选择更省电还是更顺滑",
             "转身速度、按键深浅和自动跳跃",
-            "对话次数、会员和说话风格"
+            "回复时机和说话风格"
         )
         Card(Modifier.fillMaxWidth()) {
             playSections.forEachIndexed { i, title ->
@@ -61,9 +61,11 @@ internal fun PlaySettings(host: MainActivity) {
         }
     } else {
         if (page == 7) {
+            var chat by remember { mutableStateOf(prefs.getBoolean("local_chat", true)) }
             var called by remember { mutableStateOf(prefs.getBoolean("called", false)) }
             Card(Modifier.fillMaxWidth()) {
-                MemberPage(host, detail=false)
+                SwitchPreference(title="本机对话",summary="用内置台词陪你聊天，不用联网，不限次数。",
+                    checked=chat,onCheckedChange={ chat=it; prefs.edit().putBoolean("local_chat",it).apply() })
                 SwitchPreference(title="叫名字才回复", summary="开启后，消息里要带上 Verity", checked=called,
                     onCheckedChange={ called=it; prefs.edit().putBoolean("called", it).apply() })
             }

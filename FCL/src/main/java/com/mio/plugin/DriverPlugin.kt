@@ -33,7 +33,7 @@ object DriverPlugin : AbstractPlugin<DriverPlugin.Driver>() {
         get() = items
 
     override fun onInit(context: Context) {
-        items.add(Driver("Turnip", context.applicationInfo.nativeLibraryDir))
+        items.add(Driver("Turnip", com.tungsten.fcl.FCLApp.libraries(context)))
         selected = items.first()
     }
 

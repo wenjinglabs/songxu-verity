@@ -17,6 +17,7 @@
  */
 package com.tungsten.fclcore.task;
 
+import cn.songxu.download.Transfer;
 import static com.tungsten.fclcore.util.Lang.threadPool;
 
 import com.tungsten.fclcore.event.Event;
@@ -86,6 +87,8 @@ public abstract class FetchTask<T> extends Task<T> {
 
     protected void beforeDownload(URL url) throws IOException {}
 
+    protected boolean resumeLargeFile(URLConnection connection, long size) throws IOException { return false; }
+
     protected abstract void useCachedResult(Path cachedFile) throws IOException;
 
     protected abstract EnumCheckETag shouldCheckETag();
@@ -115,6 +118,7 @@ public abstract class FetchTask<T> extends Task<T> {
                 List<String> redirects = null;
                 List<Map<String, List<String>>> redirectResponses = new ArrayList<>();
                 try {
+                    Transfer.current().check();
                     beforeDownload(url);
 
                     updateProgress(0);
@@ -165,6 +169,7 @@ public abstract class FetchTask<T> extends Task<T> {
 
                     long contentLength = conn.getContentLengthLong();
                     totalBytes = contentLength;
+                    if (contentLength >= 2L*1024*1024 && resumeLargeFile(conn,contentLength)) return;
                     // 保留最后一次重试应对切换节点后的网络错误，避免在末次尝试上白白放弃已建立的连接
                     boolean armSlowNodeRetry = bmclapiHash != null && retryTime < retry - 1;
                     // 单连接持续低速时允许切换为多连接并行拉取剩余部分（见 downloadParallelRemainder），
@@ -181,6 +186,7 @@ public abstract class FetchTask<T> extends Task<T> {
                         while (true) {
                             if (isCancelled()) break;
 
+                            Transfer.current().check();
                             int len = stream.read(buffer);
                             if (len == -1) break;
 
@@ -308,6 +314,7 @@ public abstract class FetchTask<T> extends Task<T> {
     }
 
     protected static void updateDownloadSpeed(int speed) {
+        Transfer.current().received(speed);
         downloadSpeed.addAndGet(speed);
     }
 

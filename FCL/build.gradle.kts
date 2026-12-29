@@ -78,11 +78,8 @@ android {
         applicationId = "cn.songxu.verity"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1363
-        versionName = "0.3.2"
-        val memberOrigin = providers.gradleProperty("verityMemberOrigin").orNull.orEmpty()
-        require(memberOrigin.isEmpty() || memberOrigin.matches(Regex("https://[a-z0-9.-]+")))
-        buildConfigField("String", "VERITY_MEMBER_ORIGIN", "\"" + memberOrigin + "\"")
+        versionCode = 1364
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -132,7 +129,10 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    sourceSets.getByName("main").kotlin.srcDir("../shared/src/main/kotlin")
+    sourceSets.getByName("main").java.srcDir("../shared/src/main/java")
     packaging {
+        dex { useLegacyPackaging = true }
         jniLibs {
             useLegacyPackaging = true
             pickFirsts += listOf("**/libbytehook.so")

@@ -86,12 +86,15 @@ public final class GameAssetDownloadTask extends Task<Void> {
         }
 
         int progress = 0;
+        java.util.Map<String,Long> sizes = new java.util.HashMap<>();
+        java.util.Set<String> installed = new java.util.HashSet<>();
         for (AssetObject assetObject : index.getObjects().values()) {
             if (isCancelled())
                 throw new InterruptedException();
 
+            if (sizes.put(assetObject.getHash(), assetObject.getSize())!=null) continue;
             Path file = dependencyManager.getGameRepository().getAssetObject(version.getId(), assetIndexInfo.getId(), assetObject);
-            boolean download = !Files.isRegularFile(file);
+            boolean download = !Files.isRegularFile(file) || Files.size(file)!=assetObject.getSize();
             try {
                 if (!download && integrityCheck && !assetObject.validateChecksum(file, true))
                     download = true;
@@ -109,12 +112,14 @@ public final class GameAssetDownloadTask extends Task<Void> {
                 task.setCaching(true);
                 dependencies.add(task.withCounter("fcl.install.assets"));
             } else {
+                installed.add(assetObject.getHash());
                 dependencyManager.getCacheRepository().tryCacheFile(file, CacheRepository.SHA1, assetObject.getHash());
             }
 
             updateProgress(++progress, index.getObjects().size());
         }
 
+        cn.songxu.download.Transfer.current().plan(sizes, installed);
         if (!dependencies.isEmpty()) {
             getProperties().put("total", dependencies.size());
             notifyPropertiesChanged();

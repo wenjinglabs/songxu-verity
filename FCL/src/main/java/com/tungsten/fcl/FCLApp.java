@@ -15,6 +15,12 @@ import java.lang.ref.WeakReference;
 
 public class FCLApp extends Application implements Application.ActivityLifecycleCallbacks {
     private static FCLApp instance;
+    public static String libraries(Context context) {
+        if ("cn.songxu.start.EngineFactory".equals(context.getApplicationInfo().appComponentFactory)) {
+            return new java.io.File(context.getNoBackupFilesDir(), "engine/" + BuildConfig.VERSION_NAME + "/lib").getPath();
+        }
+        return context.getApplicationInfo().nativeLibraryDir;
+    }
     private static WeakReference<Activity> currentActivity;
 
     @Override
@@ -22,6 +28,10 @@ public class FCLApp extends Application implements Application.ActivityLifecycle
         super.attachBaseContext(base);
         // 在 attachBaseContext 赋值，早于任何 Activity/ContentProvider，保证全局可用
         instance = this;
+        if (android.os.Build.VERSION.SDK_INT >= 30 &&
+                "cn.songxu.start.EngineFactory".equals(base.getApplicationInfo().appComponentFactory)) {
+            EngineResources.attach(this);
+        }
     }
 
     @Override

@@ -57,7 +57,8 @@ public class DefaultGameBuilder extends GameBuilder {
         }
 
         return libraryTask.thenComposeAsync(dependencyManager.getGameRepository()::saveAsync).whenComplete(exception -> {
-            if (exception != null)
+            // A failed or paused Verity install may share this directory with existing worlds.
+            if (exception != null && !"Verity-6.0.0".equals(name))
                 dependencyManager.getGameRepository().removeVersionFromDisk(name);
         }).withStagesHint(stages);
     }

@@ -1,0 +1,141 @@
+package cn.songxu.start
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.button.*
+import com.haooz.nexioui.text.NexioText
+import cn.songxu.download.Transfer
+import cn.songxu.download.DownloadStatus
+
+import android.os.Bundle
+import android.os.Build
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.*
+import androidx.activity.ComponentActivity
+
+class StartActivity: ComponentActivity() {
+    private fun installAndroid10() {
+        if (!packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.provider", Engine.apk(this))
+        startActivity(Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val host = this
+        val totalMB = (EngineInfo.BYTES + 999999) / 1000000
+        val arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS
+        val prefs = getSharedPreferences("launcher", MODE_PRIVATE)
+        setContentView(ComposeView(this).apply {
+            setContent {
+                NexioTheme(isDark = isSystemInDarkTheme()) {
+                    var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 5) }
+                    var attempt by remember { mutableIntStateOf(0) }
+                    var error by remember { mutableStateOf("") }
+                    var task by remember { mutableStateOf<Transfer?>(null) }
+                    DisposableEffect(Unit) { onDispose { task?.stop() } }
+                    var android10Ready by remember { mutableStateOf(false) }
+                    var canStart by remember { mutableStateOf(Engine.local(host) ||
+                        getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false) }
+                    Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
+                        .safeDrawingPadding().padding(22.dp), verticalArrangement=Arrangement.spacedBy(18.dp)) {
+                        Spacer(Modifier.height(16.dp))
+                        NexioText("Verity", style=NexioTheme.textStyles.title1)
+                        if (!arm64) {
+                            NexioText("这台设备暂不支持 Verity，请换用 64 位 ARM 安卓手机。")
+                        } else if (!accepted) {
+                            var policy by remember { mutableStateOf(false) }
+                            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                for ((index, title) in listOf("用户协议","隐私政策").withIndex()) {
+                                    Button({ policy = index==1 }, Modifier.weight(1f),
+                                        colors=if (policy==(index==1)) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()) { NexioText(title) }
+                                }
+                            }
+                            NexioText("第一次玩需要联网，存档会保存在这台手机上。", style=NexioTheme.textStyles.body2)
+                            key(policy) {
+                                val doc = if(policy) "privacy.txt" else "eula.txt"
+                                val text = remember { runCatching {
+                                    assets.open("legal/zh/" + doc).bufferedReader().use {
+                                        it.readText().replace("{version}", EngineInfo.VERSION)
+                                    }
+                                }.getOrNull() }
+                                NexioText(text ?: "协议读取失败", Modifier.weight(1f).verticalScroll(rememberScrollState()), style=NexioTheme.textStyles.body2)
+                                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    Button({ finish() }, Modifier.weight(1f)) { NexioText("退出") }
+                                    if (text != null) Button({ prefs.edit().putInt("legal_agreement_version",5).apply(); accepted=true },
+                                        Modifier.weight(2f),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("同意并继续") }
+                                }
+                            }
+                        } else if (!canStart) {
+                            Spacer(Modifier.weight(1f))
+                            NexioText("要使用当前网络下载吗？", style=NexioTheme.textStyles.title3)
+                            NexioText("启动组件约 ${totalMB} MB，之后还要准备游戏文件。建议连接 Wi-Fi。", style=NexioTheme.textStyles.body2)
+                            Spacer(Modifier.weight(1f))
+                            Button({ canStart=true }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
+                            Button({ finish() }, Modifier.fillMaxWidth()) { NexioText("稍后再玩") }
+                        } else {
+                            LaunchedEffect(attempt) {
+                                keepScreenOn=true
+                                val active=Transfer.begin("下载启动组件")
+                            task=active
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        check(prefs.edit().putInt("legal_agreement_version",5).commit())
+                                        Engine.prepare(host) { if (it==100) active.checking=true }
+                                    }
+                                    if (Build.VERSION.SDK_INT < 30) {
+                                        android10Ready=true
+                                    } else {
+                                        startActivity(Intent().setClassName(host,"com.tungsten.fcl.activity.SplashActivity"))
+                                        finish()
+                                    }
+                                } catch (e: Transfer.Stopped) {
+                                finish()
+                            } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    android.util.Log.e("Verity","Preparation interrupted",e)
+                                    error=when {
+                                        noBackupFilesDir.usableSpace < 220000000L -> "手机空间不足，腾出一些空间再试吧。"
+                                        e is SecurityException -> "文件验证失败，请重新下载官方版本。"
+                                        else -> "下载中断了。检查网络后可以接着下载。"
+                                    }
+                                } finally { active.finish(); keepScreenOn=false }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (android10Ready) {
+                                NexioText("再确认一次就好了", style=NexioTheme.textStyles.title3)
+                                NexioText("安卓 10 需要由系统安装游戏组件。请允许安装后回到这里，再点一次下方按钮。",style=NexioTheme.textStyles.body2)
+                                Button({ runCatching { installAndroid10() }.onFailure { error="请在系统设置中允许安装应用。" } },
+                                    Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("安装游戏组件") }
+                                if (error.isNotEmpty()) NexioText(error)
+                            } else if (error.isEmpty()) {
+                                task?.let { job ->
+                                    DownloadStatus(job,"正在检查启动组件…",onStop={ job.stop(); finish() })
+                                }
+                            } else {
+                                NexioText(error,style=NexioTheme.textStyles.body1)
+                                Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
+                            }
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        })
+    }
+}

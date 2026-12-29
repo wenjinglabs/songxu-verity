@@ -40,6 +40,9 @@ public class FCLActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            com.tungsten.fcl.EngineResources.attachActivity(this);
+        }
         ThemeEngine.getInstance().setupThemeEngine(this);
         ThemeEngine.getInstance().applyFullscreen(getWindow(), ThemeEngine.getInstance().getTheme().isFullscreen());
         super.onCreate(savedInstanceState);

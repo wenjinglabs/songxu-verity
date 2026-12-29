@@ -48,7 +48,7 @@ public class FCLPath {
     public static String LIVE_BACKGROUND_PATH;
 
     public static void loadPaths(Context context) {
-        NATIVE_LIB_DIR = context.getApplicationInfo().nativeLibraryDir;
+        NATIVE_LIB_DIR = com.tungsten.fcl.FCLApp.libraries(context);
 
         String data = context.getFilesDir().getAbsolutePath();
         SHARED_COMMON_DIR = data + "/.minecraft";

@@ -87,6 +87,18 @@ final class PlayOptions {
         return true;
     }
 
+    static void detach(File root) throws IOException {
+        Path config = new File(root,"config/verity-common.toml").toPath();
+        if (!Files.isRegularFile(config) || !acceptsLocal(root)) return;
+        List<String> lines=read(config);
+        if (lines.stream().noneMatch(line -> line.contains("sxlocal_"))) return;
+        set(lines,"AISettings","apiKey","\"\"");
+        set(lines,"AISettings","aiEndpoint","\"\"");
+        set(lines,"AISettings","aiModel","\"\"");
+        set(lines,"AISettings","useCustomAiModel","false");
+        save(config,lines);
+    }
+
     static void attach(File root, int port, String token) throws IOException {
         if (port<=0 || port>65535 || !token.matches("sxlocal_[0-9a-f]{32}") || !acceptsLocal(root))
             throw new IOException("Invalid local configuration");

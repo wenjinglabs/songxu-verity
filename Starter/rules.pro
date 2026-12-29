@@ -1,0 +1,2 @@
+-repackageclasses cn.songxu.start.s
+-keep class cn.songxu.start.EngineFactory { *; }

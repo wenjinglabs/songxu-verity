@@ -27,3 +27,5 @@ include(":LWJGL:lwjgl-3.3.3")
 project(":LWJGL:lwjgl-3.3.3").projectDir = file("LWJGL/3.3.3")
 include(":LWJGL:lwjgl-3.4.1")
 project(":LWJGL:lwjgl-3.4.1").projectDir = file("LWJGL/3.4.1")
+
+include(":Starter")
