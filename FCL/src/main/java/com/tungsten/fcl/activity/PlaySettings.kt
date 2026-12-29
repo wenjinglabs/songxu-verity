@@ -82,7 +82,7 @@ internal fun ThemeSettings() {
             FlatTextButton("取消", { editing=false }, Modifier.fillMaxWidth(), textColor=colors.primary)
         }
     }
-    NexioText("首页插画", style=NexioTheme.textStyles.title3, color=colors.onBackground)
+    NexioText("页面插画", style=NexioTheme.textStyles.title3, color=colors.onBackground)
     SegmentedControl(
         options=Cover.entries.map { it.label }, selectedIndex=choice.cover.ordinal,
         onSelect={ index -> prefs.choose(prefs.choice.copy(cover=Cover.entries[index])) },

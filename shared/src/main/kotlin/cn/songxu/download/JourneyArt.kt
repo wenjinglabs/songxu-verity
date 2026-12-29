@@ -21,22 +21,18 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.progressindicator.LinearProgressIndicator
-import kotlinx.coroutines.delay
 
 @Composable
 fun JourneyArt(playing: Boolean, online: Boolean = true) {
     val context=LocalContext.current.applicationContext
     val choice = LocalAppearance.current.choice
-    val first = choice.scene(NexioTheme.isDark)
-    val cycle = playing && choice.cover == Cover.Auto
+    val first = choice.scene(playing)
     val main by key(first) { ArtStore.scene(first).collectAsState() }
-    val other by key(1-first) { ArtStore.scene(1-first).collectAsState() }
-    val cover=main.image
-    val cabin=other.image
+    val picture=main.image
     val loading=main.loading
     // Bridge the two processes with the verified local cache. Never hold a frame for a network request.
     val view = LocalView.current
-    val waiting = !main.localReady && cover==null
+    val waiting = !main.localReady && picture==null
     if (waiting) DisposableEffect(view) {
         val observer = view.viewTreeObserver
         val deadline = SystemClock.uptimeMillis()+120L
@@ -49,22 +45,6 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
         }
     }
     LaunchedEffect(context,first,online) { ArtStore.request(context,first,online) }
-    LaunchedEffect(context,first,cycle,online) {
-        if (cycle) {
-            delay(650)
-            ArtStore.request(context,1-first,online)
-        }
-    }
-    var alternate by remember { mutableStateOf(false) }
-    val rotating=cycle && cover!=null && cabin!=null
-    LaunchedEffect(rotating) {
-        alternate=false
-        if (rotating) while (true) {
-            delay(6500)
-            withFrameNanos { alternate=!alternate }
-        }
-    }
-    val picture=if (rotating && alternate) cabin else cover ?: cabin.takeIf { cycle }
     Card(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().heightIn(max=310.dp).aspectRatio(1.5f)
             .background(if (picture==null) NexioTheme.colorScheme.surface else NexioDarkColorScheme.background)) {

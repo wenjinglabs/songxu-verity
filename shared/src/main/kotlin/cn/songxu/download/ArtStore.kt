@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 // These small, independent WebPs are shared by the starter and launcher processes.
 // Their downloads must never start, block or alter a game transfer.
 internal object ArtStore {
-    private const val base = "https://dl.ggaag.com/verity/art/v1/"
+    private const val base = "https://dl.ggaag.com/verity/art/v2/"
     private class Layer(val file: String, val size: Int, val sha: String) {
         private val digest = ByteArray(32) { sha.substring(2*it,2*it+2).toInt(16).toByte() }
         private fun decode(bytes: ByteArray): ImageBitmap? {
@@ -62,14 +62,14 @@ internal object ArtStore {
 
     private val scenes = listOf(
         listOf(
-            Layer("cover-180.webp", 2670, "cff7ea8f14ef391d94693b7fa5b06f62c20d3a1ef06bbb5a4aecc61f9c06fa99"),
-            Layer("cover-480.webp", 12242, "6b1fadbeb606e5429469534eec46d727bacb37a1e3dada9fed76985d52eb22cc"),
-            Layer("cover-1080.webp", 75354, "a2422bac3b30d9bab753cd907f210aea1d1c02343b3c4fb906875fd8ad22a566")
+            Layer("cover-180.webp", 3568, "1d78232bed89ed2bdbb953a5ed504c9274eddf7367e6bfe2a92ca75732be80a7"),
+            Layer("cover-480.webp", 16672, "56c5db4f0485554e66d261f7dca5c7cb05c92aa93dc4155f882500ea87ce91df"),
+            Layer("cover-1080.webp", 73264, "9730217258dc7a226b1735174eb576164fd020e1edc096f0020d04030a473ed1")
         ),
         listOf(
-            Layer("cabin-180.webp", 3884, "24fbe8e440dbbad008ec55dc76f4ffb9dd89c55b750b08c9ae3768658a87ad4c"),
-            Layer("cabin-480.webp", 18166, "1edd38446cdd67d619e765b87097fdabd7591a87c878f2adbd16d6ac01fc9577"),
-            Layer("cabin-1080.webp", 110208, "7971e82825b052e245b9fdb4c13126fe41f71e9c722d8414a503c648478ea31e")
+            Layer("cabin-180.webp", 4636, "04e3e99d36af81a08bf6be3675ba86bad5cd8cc6281d03cca6e433664ab4251e"),
+            Layer("cabin-480.webp", 24390, "73864b9427ef4473c37b3228990764fb300bd2e3dcb9bfb85de8d68d5610b9e8"),
+            Layer("cabin-1080.webp", 114276, "99837d44aa21dfa3f3af96b4f403f57ca3851670ff02ffc92b9b7981825406ac")
         )
     )
 

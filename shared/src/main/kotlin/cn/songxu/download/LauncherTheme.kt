@@ -20,14 +20,14 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 enum class Brightness(val label: String) { System("跟随系统"), Light("浅色"), Dark("深色") }
-enum class Cover(val label: String) { Auto("随主题"), First("月下山谷"), Second("林间小屋") }
+enum class Cover(val label: String) { Auto("按页面"), First("湖边笑脸"), Second("书中世界") }
 
-enum class Style(val label: String, val accent: Color, val scene: Int?) {
-    Classic("经典蓝", NexioLightColorScheme.primary, null),
-    Forest("松林绿", Hsv(166f, 85f, 46f).toColor(), 0),
-    Lantern("灯火橙", Hsv(23f, 95f, 74f).toColor(), 1),
-    Dusk("暮色紫", Hsv(263f, 62f, 73f).toColor(), 0),
-    Custom("自选颜色", NexioLightColorScheme.primary, null)
+enum class Style(val label: String, val accent: Color) {
+    Classic("经典蓝", NexioLightColorScheme.primary),
+    Forest("松林绿", Hsv(166f, 85f, 46f).toColor()),
+    Lantern("灯火橙", Hsv(23f, 95f, 74f).toColor()),
+    Dusk("暮色紫", Hsv(263f, 62f, 73f).toColor()),
+    Custom("自选颜色", NexioLightColorScheme.primary)
 }
 
 data class Appearance(
@@ -36,10 +36,10 @@ data class Appearance(
     val style: Style = Style.Classic,
     val custom: Int = Style.Classic.accent.toArgb()
 ) {
-    fun scene(dark: Boolean) = when (cover) {
+    fun scene(playing: Boolean) = when (cover) {
         Cover.First -> 0
         Cover.Second -> 1
-        Cover.Auto -> style.scene ?: if (dark) 1 else 0
+        Cover.Auto -> if (playing) 1 else 0
     }
 
     fun scheme(dark: Boolean): NexioColorScheme {

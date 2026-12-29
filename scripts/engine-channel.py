@@ -2,7 +2,46 @@
 from pathlib import Path
 import base64,hashlib,json,re,subprocess,sys,zipfile
 
-host,host_index,target,target_index,key,out=map(Path,sys.argv[1:])
+host,host_index,target,target_index,key,out=map(Path,sys.argv[1:7])
+def delivery_blocks(base, data, folder):
+    # The v1 client accepts any verified slice of the pinned APK. Recover ZIP
+    # members even if their offsets changed or a 512 KiB boundary moved.
+    import gzip,struct
+    from verity_delta import encode
+    stream=gzip.decompress(encode(base,data))
+    assert struct.unpack_from(">4sI",stream)==(b"VDP1",len(data))
+    folder.mkdir(parents=True,exist_ok=True)
+    blocks=[]
+    def emit(start,stop,source):
+        for pos in range(start,stop,524288):
+            part=data[pos:min(stop,pos+524288)]
+            off=-1 if source<0 else source+pos-start
+            digest=sha(part)
+            if off<0:
+                (folder/(digest+'.bin')).write_bytes(part)
+            else:
+                assert base[off:off+len(part)]==part
+            blocks.append([len(part),digest,off])
+    i=8
+    start=pos=0
+    while i<len(stream):
+        n,=struct.unpack_from(">i",stream,i)
+        i+=4
+        if n>0:
+            i+=n
+        else:
+            off,=struct.unpack_from(">i",stream,i)
+            i+=4
+            # Coalesce small runs to keep the number of requests bounded.
+            if -n>=16384:
+                emit(start,pos,-1)
+                emit(pos,pos-n,off)
+                start=pos-n
+        pos+=abs(n)
+    assert pos==len(data) and i==len(stream)
+    emit(start,pos,-1)
+    assert 0<len(blocks)<=512 and sum(row[0] for row in blocks)==len(data)
+    return blocks
 def run(*cmd,data=None):
     return subprocess.check_output(list(map(str,cmd)),input=data)
 def sha(data):return hashlib.sha256(data).hexdigest()
@@ -45,6 +84,8 @@ assert cert==newcert and fixed==newfixed and newpermissions<=permissions
 assert (old==new or (new['code']>old['code'] and new['version']!=old['version']))
 new.update(format=1,shell=old['version'],base=old['digest'],package='cn.songxu.verity.debug',abi='arm64-v8a')
 for block in new['blocks']:block.append(offsets.get(block[1],-1))
+if len(sys.argv)==8:
+    new['blocks']=delivery_blocks(host.read_bytes(),target.read_bytes(),Path(sys.argv[7]))
 body=json.dumps(new,separators=(',',':'),sort_keys=True).encode()
 public=run('openssl','ec','-in',key,'-pubout','-outform','DER')
 src=Path(__file__).resolve().parents[1]/'shared/src/main/kotlin/cn/songxu/download/EngineChannel.kt'
