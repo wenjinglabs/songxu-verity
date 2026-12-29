@@ -34,7 +34,7 @@ import com.haooz.nexioui.theme.NexioTheme
 // Match the Nexio bottom bar. Keep room for the longest single-line Chinese label
 // at Nexio's 14sp size, including the outer inset and some space inside each slot.
 @Composable
-private fun selectorWidth(labels: List<String>): Modifier {
+internal fun selectorWidth(labels: List<String>): Modifier {
     val labelWidth = with(LocalDensity.current) { 14.sp.toDp() } * labels.maxOf { it.length }
     val minimum = 8.dp + (labelWidth + 8.dp) * labels.size
     return Modifier.fillMaxWidth().wrapContentWidth()

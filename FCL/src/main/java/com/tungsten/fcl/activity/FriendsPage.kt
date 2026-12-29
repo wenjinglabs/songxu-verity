@@ -1,6 +1,8 @@
 package com.tungsten.fcl.activity
 
 import android.content.Context
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
+import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,50 +29,71 @@ import java.util.Collections
 import java.util.zip.GZIPInputStream
 
 // The invitation is kept only for this launch. Never store it in settings, logs or saved state.
-internal class RoomPlan(val invitation:String?) {
-    val summary get() = if (invitation==null) "本次当房主 · 点这里更改" else "本次加入朋友的房间 · 点这里更改"
+internal enum class RoomProvider(val label:String) { TERRA("陶瓦联机"), SONGXU("嵩序联机") }
+
+internal class RoomPlan(val provider:RoomProvider, val invitation:String?, cache:File) {
+    val portFile = File(cache, "room-" + java.util.UUID.randomUUID())
+    val summary get() = provider.label + if (invitation==null) " · 我是房主" else " · 加入朋友的房间"
+    fun argument() = "-Dsongxu.room." + (if(invitation==null) "host" else "guest") + "=" + portFile.absolutePath
 }
 
 @Composable
 internal fun FriendsPage(host:MainActivity) {
-    var invitation by remember { mutableStateOf(host.friends?.invitation.orEmpty()) }
+    val mine = host.navigation.current==PlayPage.MineFriends
+    var provider by remember { mutableStateOf(if(mine) RoomProvider.SONGXU else host.friends?.provider ?: RoomProvider.TERRA) }
+    val song = provider==RoomProvider.SONGXU
+    var invitation by remember(provider) { mutableStateOf(host.friends?.takeIf{it.provider==provider}?.invitation.orEmpty()) }
+    val pin=if(song) invitation.uppercase(java.util.Locale.ROOT).filterNot { it.isWhitespace() || it=='-' }.removePrefix("SX:") else invitation.trim()
+    val valid=if(song) pin.matches(Regex("[A-HJ-NP-Z2-9]{8}")) else pin.isNotBlank()
     var confirm by remember { mutableStateOf<RoomPlan?>(null) }
     val focus=LocalFocusManager.current
-    fun review(plan:RoomPlan) {
+    fun review(code:String?) {
         focus.clearFocus(force=true)
-        confirm=plan
+        confirm=RoomPlan(provider,code,host.cacheDir)
     }
     val colors=NexioTheme.colorScheme
     val text=NexioTheme.textStyles
     val width=Modifier.fillMaxWidth()
-    NexioText("和朋友使用相同版本，取不同的游戏名字。选好后回首页点「开始联机」。",style=text.body2,color=colors.onBackground)
+    val labels=RoomProvider.entries.map { it.label }
+    SegmentedControl(options=labels,selectedIndex=provider.ordinal,
+        onSelect={focus.clearFocus(force=true);provider=RoomProvider.entries[it]},
+        backdrop=remember { emptyBackdrop() },modifier=selectorWidth(labels))
+    if (song) Card(width) {
+        BasicComponent(title="嵩序联机 · Premium",summary="不需要 VPN。双方都选择嵩序联机。",endActions={
+            NexioText("限时免费",style=text.body2,color=colors.primary)
+        })
+    } else NexioText("使用陶瓦邀请码。请和朋友使用相同版本，取不同的游戏名字。",style=text.body2,color=colors.onBackground)
+    val key=if(song) "联机码" else "邀请码"
     Card(width) {
-        BasicComponent(title="我来当房主",summary="进入自己的世界，点「菜单」（Esc）→ 对局域网开放 → 开启。等邀请码弹出后，复制给朋友。")
+        BasicComponent(title="我来当房主",summary="开始联机，进入单人世界，点「菜单」→「对局域网开放」→「开启」。把弹出的${key}发给朋友。")
     }
-    Button({review(RoomPlan(null))},width,colors=ButtonDefaults.buttonColorsPrimary()){ NexioText("创建房间") }
+    Button({review(null)},width,colors=ButtonDefaults.buttonColorsPrimary()){ NexioText("创建房间") }
     Card(width) {
-        BasicComponent(title="加入朋友的房间",summary="填入邀请码。连上后，在游戏里点「多人游戏」，刷新并进入陶瓦联机大厅。")
+        BasicComponent(title="加入朋友的房间",summary=if(song) "填码后开始联机，在「多人游戏」里进入「嵩序房间」。" else "填入邀请码。连上后，在「多人游戏」里刷新并进入陶瓦联机大厅。")
     }
-    TextField(value=invitation,onValueChange={invitation=it},label="朋友的邀请码",singleLine=true,maxLength=512,modifier=width)
-    Button({review(RoomPlan(invitation.trim()))},width,enabled=invitation.isNotBlank(),
-        colors=ButtonDefaults.buttonColorsPrimary()){ NexioText("加入房间") }
-    if (host.friends!=null) Button({host.friends=null;host.navigation.back()},width){ NexioText("改回单人游戏") }
-    NexioText("联机中可从游戏侧栏的「功能 → 联机菜单」查看邀请码或断开。房主断开后房间会关闭。",style=text.footnote1,color=colors.onSurfaceVariantSummary)
-    BlurBottomSheet(show=confirm!=null, title="使用陶瓦联机", dimBackground=true,
+    TextField(value=invitation,onValueChange={invitation=it},label=if(song) "朋友的 8 位联机码" else "朋友的邀请码",
+        singleLine=true,maxLength=if(song) 32 else 512,modifier=width)
+    if(song && invitation.isNotBlank() && !valid) NexioText("请填嵩序的 8 位联机码，陶瓦邀请码请切回陶瓦使用。",style=text.footnote1,color=colors.error)
+    Button({review(pin)},width,enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()){ NexioText("加入房间") }
+    if (host.friends!=null) Button({host.friends=null;host.navigation.select(PlayPage.Home)},width){ NexioText("改回单人游戏") }
+    NexioText("从游戏侧栏的「功能 → 联机菜单」查看${key}或断开。房主退出后房间会关闭。",style=text.footnote1,color=colors.onSurfaceVariantSummary)
+    BlurBottomSheet(show=confirm!=null, title="使用"+provider.label, dimBackground=true,
         onDismissRequest={ confirm=null }) {
         Column(width.heightIn(max=LocalConfiguration.current.screenHeightDp.dp * 0.7f)
             .verticalScroll(rememberScrollState()).navigationBarsPadding()
             .padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            NexioText("首次联机需下载约 4 MB。陶瓦会使用系统 VPN，可能断开其他 VPN。退出游戏或断开联机后，连接会关闭。",
+            NexioText(if(song) "限时免费，无需开通月卡。每间最多 5 人，最长 6 小时。只和信任的朋友分享联机码，双方请用不同的游戏名。"
+                else "首次联机需下载约 4 MB。陶瓦会使用系统 VPN，可能断开其他 VPN。退出游戏或断开联机后，连接会关闭。",
                 style=text.body2,color=colors.onSurface)
-            NexioText("联机服务和其他玩家可能看到网络地址、游戏名字和聊天内容。只和信任的朋友分享邀请码和世界。请遵守当地法律法规。",
+            NexioText(if(song) "游戏数据经嵩序的阿里云服务器转发。为排查故障和防止滥用，记录游戏名、随机安装标识、IP、房间记录、连接时间、上下行流量和峰值带宽，保留 30 天。不保存聊天内容或联机码。取消后仍可玩单人游戏。"
+                else "联机服务和其他玩家可能看到网络地址、游戏名字和聊天内容。只和信任的朋友分享邀请码和世界。请遵守当地法律法规。",
                 style=text.body2,color=colors.onSurfaceVariantSummary)
             Button({
                 confirm?.let { plan ->
                     confirm=null
-                    if(host.navigation.current==PlayPage.Friends) {
+                    if(host.navigation.current==PlayPage.Friends || host.navigation.current==PlayPage.MineFriends) {
                         host.friends=plan
-                        host.navigation.back()
+                        host.navigation.select(PlayPage.Home)
                     }
                 }
             },width,enabled=confirm!=null,colors=ButtonDefaults.buttonColorsPrimary()){NexioText("同意并继续")}

@@ -78,8 +78,8 @@ android {
         applicationId = "cn.songxu.verity"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1390
-        versionName = "0.4.26"
+        versionCode = 1391
+        versionName = "0.4.27"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -242,6 +242,7 @@ dependencies {
     implementation(libs.commons.io)
     implementation(libs.jelf)
     implementation(libs.nanohttpd)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0") { exclude(group="org.jetbrains.kotlin", module="kotlin-stdlib-jdk8") }
     implementation(libs.commons.compress)
     implementation(libs.xz)
     implementation(libs.opennbt)

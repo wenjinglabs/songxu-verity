@@ -2,9 +2,7 @@
 
 在 Android 手机上玩 Verity 模组的非官方启动器。打开后点「开始游戏」，软件会准备需要的文件，在进入游戏时自动切成横屏。
 
-[下载 Android 0.4.18 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.18/Verity-0.4.18.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
-
-本版只更新启动组件。Android 11 及以上使用 0.4.18 安装包，在不计流量的 Wi-Fi 下打开首页，等组件准备好后完全退出再打开。设置里的应用版本仍为 0.4.18，组件版本为 0.4.26。Android 10 继续使用原版。
+[下载 Android 0.4.27 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.27/Verity-0.4.27.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
 
 ## 第一次玩
 
@@ -12,7 +10,8 @@
 
 - 进度页按名称列出画面、声音和触控等组件的大小与进度，可以暂停和继续下载。网络恢复后会自动重试。
 - 首页和进度页的插画会逐渐变清晰，下载后缓存在本机。
-- 首页「好友联机」支持使用陶瓦创建或加入房间，首次联机需另下约 4 MB，可能需要系统 VPN 授权。详见[联机步骤](VERITY.md)。
+- 「我的」显示游戏名和限时免费的 Premium 月卡。选择嵩序联机，房主开放世界后分享 8 位联机码，朋友填码后从多人游戏进入。
+- 首页「好友联机」也支持使用陶瓦创建或加入房间，首次联机需另下约 4 MB，可能需要系统 VPN 授权。详见[联机步骤](VERITY.md)。
 - 内置本机对话，不用登录，不限次数。可以试试「我迷路了」「讲个故事」「继续」。
 - 名字会自动生成，点「换一个」可以重选。
 - 进入「单人游戏」，创建或选择一个世界。
@@ -29,7 +28,7 @@
 
 ## 源码和许可
 
-此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.26](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.26)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
+此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.27](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.27)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
 
 基于 [Fold Craft Launcher](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，遵循 [GPL-3.0](LICENSE)。2026 年 12 月 29 日，嵩序科技修改了启动流程、界面、触控配置、资源处理、对话和更新功能。使用 [NexioUI](https://github.com/HaoZai000/NexioUI) 组件。原项目署名及相关说明保留于 [上游文档](docs/upstream/README.md)。
 

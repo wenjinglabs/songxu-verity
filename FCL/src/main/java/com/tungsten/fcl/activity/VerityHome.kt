@@ -144,6 +144,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     val homeScroll = rememberScrollState()
     val helpScroll = rememberScrollState()
     val settingsScroll = rememberScrollState()
+    val mineScroll = rememberScrollState()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var preflightJob by remember { mutableStateOf<Job?>(null) }
     cn.songxu.download.LauncherTheme(host) {
@@ -166,6 +167,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 PlayPage.Home -> homeScroll
                 PlayPage.Help -> helpScroll
                 PlayPage.Settings -> settingsScroll
+                PlayPage.Mine -> mineScroll
                 else -> rememberScrollState()
             }
             Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal=18.dp),
@@ -265,7 +267,23 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 }
                             },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
                         }
-                        PlayPage.Friends -> FriendsPage(host)
+                        PlayPage.Mine -> {
+                            Card(Modifier.fillMaxWidth()) {
+                                BasicComponent(title=account.ifEmpty { nickname.ifBlank { "还没取名" } },
+                                    summary=if (account.isEmpty()) "首次进入游戏时使用这个名字" else "当前游戏用户名",
+                                    startAction={ Image(NexioIcons.ContactsCircle,null,Modifier.size(40.dp),
+                                        colorFilter=ColorFilter.tint(colors.primary)) })
+                            }
+                            Card(Modifier.fillMaxWidth()) {
+                                BasicComponent(title="Premium 月卡", summary="嵩序联机",
+                                    startAction={ Image(NexioIcons.BankCards,null,Modifier.size(32.dp),
+                                        colorFilter=ColorFilter.tint(colors.primary)) },
+                                    endActions={ NexioText("限时免费",style=styles.body1,color=colors.primary) })
+                                ArrowPreference(title="和朋友一起玩",summary="免开通，不自动扣费",
+                                    onClick={ if (!busy && !preflight) nav.open(PlayPage.MineFriends) })
+                            }
+                        }
+                        PlayPage.Friends, PlayPage.MineFriends -> FriendsPage(host)
                         PlayPage.Themes -> ThemeSettings()
                         PlayPage.Settings -> PlaySettings(host)
                         PlayPage.Chat -> ChatSettings(host)
@@ -280,6 +298,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 BasicComponent(title="移动和转身",summary="轻推摇杆走路，向正前方推到底自动疾跑，收回一点恢复走路，松手停下。滑动空白处转身，点「潜行」切换蹲下和站起。")
                                 BasicComponent(title="怎么用手电筒？",summary="选中手电筒，对着空处轻点「互动」开灯或关灯。点「换手」把灯放到副手，主手就能拿工具。")
                                 BasicComponent(title="怎么和黄豆互动？",summary="拿着黄豆，对着空处点「互动」可以把它抛出去。「丢弃」要长按，避免误碰。")
+                                BasicComponent(title="怎么用嵩序联机？",summary="双方都选「嵩序联机」。房主进入世界，对局域网开放，把联机码发给朋友。朋友填码开始联机，再从「多人游戏」进入嵩序房间。")
                                 BasicComponent(title="怎么用语音？",summary="进入世界点「开麦」，准备好语音包后点「同意并开启免提」。以后进世界自动开麦，说完停一下，黄豆会用英语回答，画面上有中文字幕。点绿色的「关麦」取消自动开启。")
                                 BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
                             }
@@ -350,8 +369,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             }
                             try {
                                 if (room!=null) {
-                                    val session=stage("准备陶瓦联机")
-                                    withContext(Dispatchers.IO) { RoomFiles.prepare(host,session) }
+                                    val session=stage("准备" + room.provider.label)
+                                    if (room.provider == RoomProvider.TERRA)
+                                        withContext(Dispatchers.IO) { RoomFiles.prepare(host,session) }
                                     session.check()
                                     session.phase("检查联机设置","",0,true)
                                     RoomSession.validate(host,room)
@@ -455,7 +475,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 }
             }
         }
-        // The three tabs share one Nav3 root. Only opening a detail pushes a destination.
+        // The tabs share one Nav3 root. Only opening a detail pushes a destination.
         NavDisplay(
             backStack = if (current.parent == null) listOf(TABS) else listOf(TABS, current.name),
             onBack = { focus.clearFocus(force=true); nav.back() },

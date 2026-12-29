@@ -48,6 +48,7 @@ internal object RoomSession {
 
     suspend fun validate(context:Context, choice:RoomPlan) = withContext(worker) {
         try {
+            if(choice.provider==RoomProvider.SONGXU) return@withContext
             if (!initialized) {
                 val lib=RoomFiles.binary(context)
                 check(RoomFiles.verified(lib))
@@ -66,12 +67,16 @@ internal object RoomSession {
           catch(e:Exception) { throw RoomFailure("陶瓦暂时无法启动，请重新打开应用或改玩单人。") }
     }
 
+    @JvmStatic fun launchArgument():String? = runCatching {
+        MainActivity.getInstance().friends?.takeIf { it.provider==RoomProvider.SONGXU }?.argument()
+    }.getOrNull()
+
     @JvmStatic fun hasPlan()=plan!=null
 
     @JvmStatic fun attach(activity:JVMActivity) {
         val host=runCatching { MainActivity.getInstance() }.getOrNull() ?: return
         val next=host.friends ?: return
-        if (!initialized) return
+        if (!initialized && next.provider==RoomProvider.TERRA) return
         host.friends=null
         owner=activity
         plan=next
@@ -97,10 +102,20 @@ internal object RoomSession {
         live=true
         invite=""
         copied=false
-        message="正在连接陶瓦…"
+        message="正在连接"+next.provider.label+"…"
         val name=activity.intent.getStringExtra("TERRACOTTA_PLAYER")
         running=scope.launch {
             try {
+                if(next.provider==RoomProvider.SONGXU) {
+                    SongxuRoom.run(activity,next,name ?: throw RoomFailure("请先选择游戏角色。")) { hint, code, popup ->
+                        if (generation==id) {
+                            invite=code
+                            message=hint
+                            if(popup) visible=true
+                        }
+                    }
+                    return@launch
+                }
                 withContext(worker) {
                     token=id
                     val nodes=TerracottaNodeList.fetch().map { it.toString() }
@@ -197,8 +212,10 @@ internal object RoomSession {
         visible=false
         if(live) {
             live=false
+            if (plan?.provider==RoomProvider.TERRA) {
             owner?.let { it.stopService(Intent(it,RoomVpnService::class.java)) }
             scope.launch(worker) { runCatching { Api.setWaiting() }; token=0 }
+            }
         }
     }
 
@@ -207,21 +224,23 @@ internal object RoomSession {
         if(owner!==activity) return
         stop()
         pending=false
+        plan?.takeIf { it.provider==RoomProvider.SONGXU }?.portFile?.delete()
         plan=null
         owner=null
     }
 
     @Composable private fun RoomDialog() {
         val host=owner ?: return
-        OverlayDialog(show=true,title="好友联机",onDismissRequest={visible=false}) {
+        val key=if(plan?.provider==RoomProvider.SONGXU) "联机码" else "邀请码"
+        OverlayDialog(show=true,title=plan?.provider?.label ?: "好友联机",onDismissRequest={visible=false}) {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 NexioText(message,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurface)
                 if(invite.isNotBlank()) {
                     NexioText(invite,style=NexioTheme.textStyles.title3,color=NexioTheme.colorScheme.onSurface)
                     Button({
-                        host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("邀请码",invite))
+                        host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(key,invite))
                         copied=true
-                    },Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText(if(copied) "已复制" else "复制邀请码") }
+                    },Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText(if(copied) "已复制" else "复制"+key) }
                 }
                 Button({visible=false},Modifier.fillMaxWidth()){ NexioText("回到游戏") }
                 if(live) Button({stop();message="联机已断开。"},Modifier.fillMaxWidth()) { NexioText(if(plan?.invitation==null) "关闭房间" else "退出房间") }

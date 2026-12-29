@@ -453,6 +453,10 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setRenderer(RendererManager.getRenderer(rendererId))
                 .setDebugLog(vs.isDebugLog());
 
+        if (PlayPerformance.VERSION.equals(version)) {
+            String roomArgument = com.tungsten.fcl.activity.RoomSession.launchArgument();
+            if (roomArgument != null) builder.getJavaArguments().add(roomArgument);
+        }
         if (PlayPerformance.VERSION.equals(version)
                 && com.tungsten.fcl.setting.VerityControls.usesSprint(FCLApp.getAppContext(), vs.getController())) {
             builder.getJavaArguments().add("-Dsongxu.stickSprint=true");
