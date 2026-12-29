@@ -137,7 +137,7 @@ class LauncherHelper(
         if (launchJob?.isActive == true) return
         LOG.info("Launching game version: $selectedVersion")
         host?.verityLaunch = "准备启动"
-        host?.cancelLaunch = { launchJob?.cancel() }
+        host?.cancelLaunch = { host?.launchFiles?.stop(); launchJob?.cancel() }
         launchJob = mainScope.launch(Dispatchers.IO) {
             try {
                 try {
@@ -168,7 +168,14 @@ class LauncherHelper(
     /** 进入下一启动阶段：上一真正进入的阶段打勾，当前阶段标记开始 */
     private fun enterStage(stage: String) {
 
-        host?.verityLaunch = if (stage.endsWith("waiting_launching")) "正在进入游戏…" else "正在准备游戏…"
+        host?.verityLaunch = when (stage.substringAfterLast('.')) {
+            "version" -> "1 / 6　检查游戏版本"
+            "mods" -> "2 / 6　加载 Verity 和优化模组"
+            "java" -> "3 / 6　准备运行环境"
+            "dependencies" -> "4 / 6　检查并补齐游戏文件"
+            "logging_in" -> "5 / 6　读取角色"
+            else -> "6 / 6　进入游戏"
+        }
     }
 
     private suspend fun launch0() {
@@ -264,7 +271,14 @@ class LauncherHelper(
             }
         } catch (_: IOException) {
         }
-        runTracked(Task.allOf(*tasks.toTypedArray()))
+        val files = cn.songxu.download.Transfer.begin("4 / 6　检查并补齐游戏文件")
+        host?.launchFiles=files
+        try {
+            runTracked(Task.allOf(*tasks.toTypedArray()))
+        } finally {
+            files.finish()
+            host?.launchFiles=null
+        }
     }
 
     /** 解包内置补丁 jar（MioLibPatcher / MioLaunchWrapper），失败仅记录警告不阻断启动 */
@@ -404,6 +418,7 @@ class LauncherHelper(
      */
     private suspend fun runTracked(task: Task<*>) {
         val executor = task.executor()
+        host?.launchFiles?.let { executor.addTaskListener(com.tungsten.fcl.activity.GameProgress(it)) }
         suspendCancellableCoroutine { cont ->
             executor.addTaskListener(object : TaskListener() {
                 override fun onStop(success: Boolean, executor: TaskExecutor) {

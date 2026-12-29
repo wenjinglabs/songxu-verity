@@ -3,7 +3,7 @@ package com.tungsten.fcl.activity;
 import java.io.*;
 import com.tungsten.fcl.activity.ResourcePool.Item;
 import java.nio.file.*;
-import java.security.*;
+import cn.songxu.download.Transfer;
 import java.util.function.Consumer;
 
 public final class VerityMods {
@@ -19,6 +19,15 @@ public final class VerityMods {
             "7fdd923ae94c1ada9bf0524f21cdfbb4f870ea93b26d02f369829585892fc5a2f61e60f43a6686ee611ff11bde8f123f178279e2de453c8fb320264153a0e8d9")
     };
 
+    private static final Item[] optimizations = {
+        new Item("ferritecore-6.0.1-forge.jar", 123034,
+            "https://cdn.modrinth.com/data/uXXizFIs/versions/DG5Fn9Sz/ferritecore-6.0.1-forge.jar",
+            "a1960a7c03dc32d4ccaccaf28afdd9b078758bbd62d15a91d4039a83fa9397a098e89b69591f6bd5190254d9ee97e502504154b9aec764adb8c65f000b75ba2c"),
+        new Item("modernfix-forge-5.29.2+mc1.20.1.jar", 1047386,
+            "https://cdn.modrinth.com/data/nmDcB62a/versions/GFNpglP1/modernfix-forge-5.29.2%2Bmc1.20.1.jar",
+            "941ace08fecf4d2a9405baf4d9194c4f6f648a5256fd01cec4c3334d2f66065410ed2251057b0e3fb0704c43d56f6498abd098efd3cb23cd7ada3a8e6ed912ba")
+    };
+
     public static boolean present(File root) {
         for (Item item : files)
             if (new File(root, "mods/" + item.name()).length() != item.bytes()) return false;
@@ -28,20 +37,40 @@ public final class VerityMods {
     public static synchronized void prepare(File root, Consumer<String> report) throws Exception {
         File dir = new File(root, "mods");
         Item main = files[0];
+        Transfer job=Transfer.current();
         try {
             new cn.songxu.download.ParallelFile(new File(dir, main.name()), main.url(), main.bytes(), main.hash(),
                 percent -> report.accept(Math.min(99,percent)+"%")).download(false);
-            ResourcePool.download(dir, new Item[]{files[1],files[2]}, text -> report.accept("99%"));
-            report.accept("100%");
         } catch (InterruptedException | java.util.concurrent.CancellationException e) {
             throw e;
         } catch (Exception unavailable) {
-            ResourcePool.download(dir, files, report);
+            job.phase("下载 Verity","已切换下载线路",main.bytes(),false);
+            ResourcePool.download(dir, new Item[]{main}, report);
         }
+        job.phase("下载模组配套文件","角色动画和对话设置",files[1].bytes()+files[2].bytes(),false);
+        ResourcePool.download(dir, new Item[]{files[1],files[2]}, text -> report.accept("99%"));
+        for (Item item : optimizations) {
+            String id=item.name().split("-")[0];
+            File[] existing=dir.listFiles((d,n) -> n.toLowerCase(java.util.Locale.ROOT).startsWith(id+"-")
+                    && n.endsWith(".jar") && !n.equals(item.name()));
+            if (existing!=null && existing.length>0) continue;
+            String label=id.equals("ferritecore") ? "FerriteCore" : "ModernFix";
+            job.phase("准备性能优化模组",label,item.bytes(),false);
+            try {
+                ResourcePool.optional(dir,item);
+            } catch (InterruptedException | java.util.concurrent.CancellationException e) {
+                throw e;
+            } catch (Exception unavailable) {
+                // Offline play must remain available. Retry optional downloads at the next launch.
+                if (job.stopped) throw new Transfer.Stopped();
+            }
+        }
+        job.phase("应用流畅画面设置","正在适配这台手机",0,true);
+        report.accept("100%");
         File options = new File(root, "options.txt");
         if (options.createNewFile()) {
             try (Writer out = new FileWriter(options)) {
-                out.write("lang:zh_cn\nrenderDistance:5\nsimulationDistance:5\nparticles:1\nmaxFps:60\n");
+                out.write("lang:zh_cn\n");
             }
         }
     }

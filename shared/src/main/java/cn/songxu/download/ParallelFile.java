@@ -48,11 +48,17 @@ public final class ParallelFile {
         return digest.contentEquals(hex);
     }
     public static boolean valid(File file, long length, String expected) throws IOException {
+        return valid(file,length,expected,null);
+    }
+    private static boolean valid(File file, long length, String expected, Transfer progress) throws IOException {
         if (!file.isFile() || file.length() != length) return false;
         MessageDigest md = hash(expected);
         byte[] buf = new byte[131072];
         try (InputStream in = new FileInputStream(file)) {
-            for (int n; (n=in.read(buf))!=-1;) md.update(buf,0,n);
+            for (int n; (n=in.read(buf))!=-1;) {
+                md.update(buf,0,n);
+                if (progress!=null) progress.advance(n);
+            }
         }
         return matches(md,expected);
     }
@@ -155,6 +161,7 @@ public final class ParallelFile {
         }
     }
     private boolean assemble(boolean readOnly) throws IOException {
+        if (trackBytes) task.phase("合并并校验文件", task.title, size, true);
         File temp=new File(parts,"assembling");
         Files.deleteIfExists(temp.toPath());
         byte[] buf=new byte[131072];
@@ -169,6 +176,7 @@ public final class ParallelFile {
                         for (int n; (n=in.read(buf))!=-1;) {
                             out.write(buf,0,n);
                             md.update(buf,0,n);
+                            if (trackBytes) task.advance(n);
                         }
                     }
                 }
@@ -180,14 +188,16 @@ public final class ParallelFile {
         } finally { temp.delete(); }
     }
     public void download(boolean readOnly) throws Exception {
-        if (trackBytes) task.bytes(0,size);
-        if (valid(target,size,digest) && (!readOnly || !target.canWrite())) {
+        String downloadTitle=task.title;
+        if (trackBytes && target.isFile()) task.phase("校验已有文件", downloadTitle, size, true);
+        if (valid(target,size,digest,trackBytes ? task : null) && (!readOnly || !target.canWrite())) {
             clear();
             if (trackBytes) task.bytes(size,size);
             progress.accept(100);
             return;
         }
         for (int round=0;round<2;round++) {
+            if (trackBytes) task.phase(downloadTitle,"",size,false);
             Arrays.fill(counts,0);
             for(int i=0;i<counts.length;i++) {
                 long length=Math.min(BLOCK,size-(long)i*BLOCK);

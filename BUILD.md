@@ -1,4 +1,4 @@
-# Verity 0.4.3 Android 版源代码
+# Verity 0.4.4 Android 版源代码
 
 此包包含修改后的启动器源码、本地语料库和游戏对话扩展源码。授权和上游信息见 LICENSE 和 VERITY.md。未变更的预编译依赖从 FCL 指定提交恢复，脚本会逐个核对 SHA-256。需要本机准备好 Git、Python 3、JDK 21、Android SDK 和 NDK。
 
@@ -7,7 +7,7 @@
     python3 restore-dependencies.py ../FCL-upstream
     bash gradlew :Starter:assembleRelease -Darch=arm64 --max-workers=3
 
-轻量安装包在 Starter/build/outputs/apk/release/ 下。构建任务会先编译 FCL 组件，并将本次生成的组件和原生库校验值写入轻量包。本机自建的组件与正式发布的签名、摘要不同。测试时使用自己的 HTTPS 地址，将 Starter 下 Engine.java 的 URL 指向自己托管的同一次构建的 FCL/build/outputs/apk/preview/FCL-preview-0.4.3-arm64-v8a.apk。保持原有摘要和同签名检查。安装时只需安装 Starter。Android 10 会提示用系统安装同签名的兼容组件。
+轻量安装包在 Starter/build/outputs/apk/release/ 下。构建任务会先编译 FCL 组件，并将本次生成的组件和原生库校验值写入轻量包。本机自建的组件与正式发布的签名、摘要不同。测试时使用自己的 HTTPS 地址，将 Starter 下 Engine.java 的 URL 指向自己托管的同一次构建的 FCL/build/outputs/apk/preview/FCL-preview-0.4.4-arm64-v8a.apk。保持原有摘要和同签名检查。安装时只需安装 Starter。Android 10 会提示用系统安装同签名的兼容组件。
 
 需要重建运行库压缩包时，运行 python3 scripts/pack-runtime.py runtime-arm64-v1.zip。内置语料为 FCL/src/main/assets/verity-lines.txt。仓库未包含任何游戏本体、模组包或模型权重。
 

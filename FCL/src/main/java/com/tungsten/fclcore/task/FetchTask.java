@@ -55,7 +55,7 @@ public abstract class FetchTask<T> extends Task<T> {
 
     /** 当前下载进度的字节信息（供 UI 显示"已下载/总量"），并行续传阶段由分块线程并发写 */
     private volatile long downloadedBytes = 0;
-    private long totalBytes = -1;
+    private volatile long totalBytes = -1;
 
     public long getDownloadedBytes() {
         return downloadedBytes;

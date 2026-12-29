@@ -51,7 +51,24 @@ internal class UpdatePrompt(private val host: MainActivity) {
         checkLatest(false)
     }
 
+    private var postponed = false
+
+    // Join an in-flight home check. A slow update server must never prevent offline play.
+    suspend fun beforePlay(): Boolean {
+        if (postponed && lastCheck?.let { SystemClock.elapsedRealtime() - it < 30 * 60_000L } == true) return true
+        if ((postponed || release == null) && stage != Stage.CHECKING) checkLatest(false)
+        if (stage == Stage.CHECKING) withTimeoutOrNull(1800L) { work?.join() }
+        if (postponed) return true
+        if (release != null && stage != Stage.ERROR) {
+            visible = true
+            return false
+        }
+        dismiss()
+        return true
+    }
+
     fun dismiss() {
+        if (release != null && visible) postponed = true
         visible = false
         work?.cancel()
         if (stage == Stage.GETTING || stage == Stage.VERIFYING) stage = Stage.OFFER
@@ -63,6 +80,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
             if (manual) visible = true
             return
         }
+        postponed = false
         lastCheck = SystemClock.elapsedRealtime()
         visible = manual
         stage = Stage.CHECKING
@@ -153,7 +171,9 @@ internal class UpdatePrompt(private val host: MainActivity) {
 
     @Composable
     fun ManualCheck() {
-        FlatTextButton("检查更新 · " + BuildConfig.VERSION_NAME, { checkLatest(true) },
+        FlatTextButton("检查更新 · " + BuildConfig.VERSION_NAME, {
+            if (!host.preparing) checkLatest(true)
+        },
             Modifier.fillMaxWidth(), textColor = NexioTheme.colorScheme.primary)
     }
 
@@ -183,7 +203,8 @@ internal class UpdatePrompt(private val host: MainActivity) {
         OverlayDialog(show = true, title = title, onDismissRequest = ::dismiss) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 NexioText(message, style = NexioTheme.textStyles.body2, color = NexioTheme.colorScheme.onSurface)
-                if (stage == Stage.GETTING) LinearProgressIndicator(Modifier.fillMaxWidth(), percent / 100f)
+                if (stage == Stage.GETTING || stage == Stage.CHECKING || stage == Stage.VERIFYING)
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), if (stage == Stage.GETTING) percent / 100f else null)
                 if (action != null) Button({
                     when (stage) {
                         Stage.OFFER -> next?.let { download(it, auto = false) }

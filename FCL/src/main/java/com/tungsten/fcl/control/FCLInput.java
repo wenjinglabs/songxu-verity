@@ -118,6 +118,13 @@ public class FCLInput implements View.OnCapturedPointerListener {
         this.screenHeight = AndroidUtilKt.getScreenHeight();
     }
 
+    private final int[] origin = new int[2];
+
+    public void setScreenPointer(MotionEvent event) {
+        menu.getLayout().getLocationOnScreen(origin);
+        setPointer(event.getRawX() - origin[0], event.getRawY() - origin[1]);
+    }
+
     public void setPointer(float x, float y, String id) {
         if (id.equals(pointerId) || id.equals("Gyro")) {
             setPointer(x, y);
@@ -657,7 +664,7 @@ public class FCLInput implements View.OnCapturedPointerListener {
             if (action == MotionEvent.ACTION_HOVER_MOVE) {
                 if (menu.getMenuSetting().isPhysicalMouseMode() && menu.getCursorMode() == FCLBridge.CursorEnabled) {
                     // 实体鼠标模式：系统指针的绝对坐标直接驱动光标
-                    setPointer(event.getRawX(), event.getRawY());
+                    setScreenPointer(event);
                     return true;
                 }
                 if (hoverFallbackEnabled) {

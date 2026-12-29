@@ -440,7 +440,11 @@ public class ForgeNewInstallTask extends Task<Version> {
             task = new ProcessorTask(processor, vars, step);
         }
         task.onDone().register(
-                () -> updateProgress(processorDoneCount.incrementAndGet(), processors.size()));
+                () -> {
+                    int count=processorDoneCount.incrementAndGet();
+                    updateProgress(count, processors.size());
+                    cn.songxu.download.Transfer.current().processed=count;
+                });
         return task;
     }
 
@@ -474,6 +478,9 @@ public class ForgeNewInstallTask extends Task<Version> {
         vars.put("INSTALLER", installer.toAbsolutePath().toString());
         vars.put("LIBRARY_DIR", gameRepository.getLibrariesDirectory(version).getAbsolutePath());
 
+        cn.songxu.download.Transfer job=cn.songxu.download.Transfer.current();
+        job.processed=0;
+        job.processors=processors.size();
         updateProgress(0, processors.size());
 
         Task<?>[] processorTasks = new Task<?>[processors.size()];

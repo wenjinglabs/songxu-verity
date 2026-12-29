@@ -89,8 +89,8 @@ class MenuView @JvmOverloads constructor(
             layoutParams.width = defaultWidth
             layoutParams.height = defaultHeight
             layoutParams = layoutParams
-            x = (screenWidth * gameMenu.menuSetting.menuPositionX).toFloat()
-            y = (screenHeight * gameMenu.menuSetting.menuPositionY).toFloat()
+            x = (screenWidth * gameMenu.menuSetting.menuPositionX).toFloat().coerceIn(0f, (screenWidth-defaultWidth).coerceAtLeast(0).toFloat())
+            y = (screenHeight * gameMenu.menuSetting.menuPositionY).toFloat().coerceIn(0f, (screenHeight-defaultHeight).coerceAtLeast(0).toFloat())
         }
     }
 

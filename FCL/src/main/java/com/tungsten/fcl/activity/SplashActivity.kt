@@ -68,9 +68,10 @@ class SplashActivity : FCLActivity() {
                     DisposableEffect(Unit) { onDispose { transfer?.stop() } }
                     var status by remember { mutableStateOf("正在准备游戏…") }
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
-                        .safeDrawingPadding().padding(22.dp), verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                        Spacer(Modifier.height(16.dp))
-                        NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
+                        .safeDrawingPadding().then(if (accepted) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        .padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        if (accepted) cn.songxu.download.JourneyArt(error.isEmpty())
+                        else NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!accepted) {
                             var policy by remember { mutableStateOf(false) }
                             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -97,7 +98,8 @@ class SplashActivity : FCLActivity() {
                         } else {
                             LaunchedEffect(attempt) {
                                 keepScreenOn = true
-                                val session=Transfer.begin("准备游戏环境")
+                                val session=Transfer.begin("下载游戏运行包")
+                                session.phase("读取游戏设置", "正在查找本机文件", 0, true)
                                 transfer=session
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -118,7 +120,6 @@ class SplashActivity : FCLActivity() {
                                 } catch (e: Exception) { downloads.end("下载中断，点这里继续"); android.util.Log.e("Verity","Startup failed",e); error = playerMessage(e) }
                                 finally { downloads.end(); session.finish(); keepScreenOn = false }
                             }
-                            Spacer(Modifier.weight(1f))
                             if (error.isEmpty()) {
                                 transfer?.let { session ->
                                     DownloadStatus(session,status,onStop={ session.stop(); finish() })
@@ -127,7 +128,6 @@ class SplashActivity : FCLActivity() {
                                 NexioText(error.take(160), color=NexioTheme.colorScheme.error)
                                 Button({ error=""; attempt++ }, Modifier.fillMaxWidth()) { NexioText("再试一次") }
                             }
-                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

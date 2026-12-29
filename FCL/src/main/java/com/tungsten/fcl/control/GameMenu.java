@@ -946,7 +946,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         touchPad.setOnGenericMotionListener((view, motionEvent) -> {
             if (motionEvent.isFromSource(InputDevice.SOURCE_MOUSE) && menuSetting.isPhysicalMouseMode()) {
                 if (getCursorMode() == FCLBridge.CursorEnabled && motionEvent.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
-                    getInput().setPointer(motionEvent.getRawX(), motionEvent.getRawY());
+                    getInput().setScreenPointer(motionEvent);
                     return true;
                 }
                 return fclInput.handleExternalMouseEvent(motionEvent);

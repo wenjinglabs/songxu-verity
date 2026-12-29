@@ -103,6 +103,53 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         JVMActivity.menuType = menuType;
     }
 
+    // Texture, touch overlay and the drawer share this parent. Set absolute insets on
+    // each rotation so the camera opening can move sides without accumulating margins.
+    @SuppressWarnings("deprecation")
+    private void fitGameToDisplay() {
+        View content = findViewById(android.R.id.content);
+        content.setBackgroundColor(android.graphics.Color.BLACK);
+        android.graphics.Point size = new android.graphics.Point();
+        Display display = getWindowManager().getDefaultDisplay();
+        display.getRealSize(size);
+        android.view.DisplayCutout cutout = display.getCutout();
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowMetrics metrics = getWindowManager().getCurrentWindowMetrics();
+            size.set(metrics.getBounds().width(), metrics.getBounds().height());
+            cutout = metrics.getWindowInsets().getDisplayCutout();
+        }
+        // Legacy controls snapshot the viewport in their constructors, before the first measure.
+        insetGame(content, cutout, size.x, size.y);
+        content.setOnApplyWindowInsetsListener((view, insets) -> {
+            View decor = view.getRootView();
+            insetGame(view, insets.getDisplayCutout(), decor.getWidth(), decor.getHeight());
+            return insets;
+        });
+        content.requestApplyInsets();
+    }
+
+    private void insetGame(View view, android.view.DisplayCutout cutout, int width, int height) {
+        int left=0, top=0, right=0, bottom=0;
+        if (cutout != null) {
+            left=cutout.getSafeInsetLeft();
+            top=cutout.getSafeInsetTop();
+            right=cutout.getSafeInsetRight();
+            bottom=cutout.getSafeInsetBottom();
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets edge=cutout.getWaterfallInsets();
+                left=Math.max(left,edge.left);
+                top=Math.max(top,edge.top);
+                right=Math.max(right,edge.right);
+                bottom=Math.max(bottom,edge.bottom);
+            }
+        }
+        view.setPadding(left,top,right,bottom);
+        if (width > left+right && height > top+bottom) {
+            com.mio.util.DisplayUtil.screenWidth=width-left-right;
+            com.mio.util.DisplayUtil.screenHeight=height-top-bottom;
+        }
+    }
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -113,6 +160,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
             return;
         }
 
+        if (menuType == MenuType.GAME) fitGameToDisplay();
         menu = menuType == MenuType.GAME ? new GameMenu() : new JarExecutorMenu();
         menu.setup(this, fclBridge);
         GameService.start(this);

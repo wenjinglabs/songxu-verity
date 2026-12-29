@@ -56,40 +56,56 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
             delay(300)
         }
     }
-    val total=job.total
-    val done=job.done.coerceIn(0,total.coerceAtLeast(0))
+    val now=tick
+    val local=job.checking
+    val file=job.currentFile()
+    val total=file?.total ?: job.total
+    val done=(file?.done ?: job.done).coerceIn(0,total.coerceAtLeast(0))
     val ratio=if (total>0) done.toFloat()/total else null
-    val retry=(job.retryAt-tick+999)/1000
-    val checking=!job.paused && !job.offline && (job.checking || (done>0 && done==total && job.fileCount==0))
-    val retrying=retry>0 && (job.lastRead==0L || tick-job.lastRead>1000)
+    val retry=(job.retryAt-now+999)/1000
+    val checking=!local && !job.paused && !job.offline && done>0 && done==total
+    val retrying=!local && retry>0 && (job.lastRead==0L || tick-job.lastRead>1000)
     val title=when {
         job.stopped -> "正在保存进度…"
         job.paused -> "下载已暂停"
-        job.offline && !checking -> "等待网络连接"
+        job.offline && !local -> "等待网络连接"
         retrying -> "网络不稳定，${retry} 秒后重试"
+        file!=null -> file.name.substringBefore(" · ")
         checking -> message.ifBlank { "正在检查文件…" }
         else -> job.title
     }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             NexioText(title,Modifier.weight(1f),style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
-            if (ratio!=null) NexioText("${if(done==total) 100 else (ratio*100).toInt().coerceAtMost(99)}%",style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
+            if (ratio!=null && !checking) NexioText("${if(done==total) 100 else (ratio*100).toInt().coerceAtMost(99)}%",style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
         }
-        LinearProgressIndicator(Modifier.fillMaxWidth(),ratio)
-        if (total>0) NexioText("${volume(done)} / ${volume(total)}",style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
+        LinearProgressIndicator(Modifier.fillMaxWidth(),if (checking) null else ratio)
+        if (total>0 && !checking) NexioText("${volume(done)} / ${volume(total)}",style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
+        if (file!=null) NexioText(file.name.substringAfter(" · "),style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        if (job.detail.isNotBlank() && !checking && file==null) NexioText(job.detail,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onBackground)
         if (job.fileCount>0) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
+        val steps=job.processors
+        val current=job.processed
+        if (steps>current) {
+            NexioText("安装模组加载器　${current+1} / $steps",style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onBackground)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), current.toFloat()/steps)
+        }
         val hint=when {
             job.stopped -> "下次可以接着下载。"
             job.paused -> "已下载的部分会保留。"
-            job.offline && !checking -> "连上网络后会自动继续。"
+            job.offline && !local -> "连上网络后会自动继续。"
             retrying -> "不用从头下载。"
-            checking -> "准备好后会自动继续。"
-            speed>0 -> volume(speed)+"/s"+if (total>done) "  ·  预计还要 "+remaining((total-done)/speed) else ""
+            local -> "完成后会自动继续。"
+            checking -> "已下载 "+volume(done)+"，正在整理文件。"
+            steps>current && file==null && total==0L -> "安装完成后会自动继续。"
+            job.lastRead==0L -> "正在连接，下载进度会自动保存。"
+            total==0L && speed>0 -> "本次已下载 "+volume(job.network.get())+"  ·  "+volume(speed)+"/s"
+            speed>0 -> volume(speed)+"/s"+if (file==null && total>done) "  ·  预计还要 "+remaining((total-done)/speed) else ""
             total==0L && job.network.get()>0 -> "本次已下载 "+volume(job.network.get())
             else -> "正在连接，下载进度会自动保存。"
         }
         NexioText(hint,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
-        if (!job.stopped && !checking) {
+        if (!job.stopped && !local && !checking) {
             if (!job.paused && !job.offline && PlayDownloads.running)
                 NexioText("可以切到其他应用，下载会继续。",style=NexioTheme.textStyles.body2,
                     color=NexioTheme.colorScheme.onBackground)

@@ -7,13 +7,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.layout.ContentScale
+import com.haooz.nexioui.bottombar.BottomBar
+import com.haooz.nexioui.bottombar.BottomBarItem
+import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_MILLIS
 import com.haooz.nexioui.motion.OobeCubicOutEasing
 import com.haooz.nexioui.motion.SecondaryPageExitEasing
-import com.haooz.nexioui.theme.NexioDarkColorScheme
 import android.content.Intent
 import android.net.Uri
 import com.tungsten.fcl.BuildConfig
@@ -44,6 +45,35 @@ import androidx.compose.ui.Alignment
 internal data class LaunchNotice(val title: String, val message: String,
     val actions: List<Pair<String, () -> Unit>>, val dismiss: () -> Unit)
 
+// Game libraries arrive concurrently and the full list is discovered in stages.
+// Show a single named file when no aggregate asset plan is active.
+internal class GameProgress(private val job: Transfer) : TaskListener() {
+    private val files = java.util.concurrent.ConcurrentHashMap.newKeySet<FileDownloadTask>()
+    init {
+        job.focus = java.util.function.Supplier {
+            val task = files.filter { it.totalBytes > 0 && it.downloadedBytes < it.totalBytes }
+                .maxByOrNull { it.totalBytes } ?: return@Supplier null
+            val name = task.file.name
+            val title = when {
+                name.contains("forge", true) -> "下载模组加载器"
+                name.contains("minecraft", true) || name.startsWith("Verity-") -> "下载游戏本体"
+                name.endsWith(".jar") -> "下载游戏运行库"
+                else -> "下载游戏文件"
+            }
+            Transfer.FileProgress("$title · ${name.take(24)}",task.downloadedBytes,task.totalBytes)
+        }
+    }
+    override fun onRunning(task: Task<*>) {
+        if (task is FileDownloadTask) files.add(task)
+    }
+    override fun onFinished(task: Task<*>) {
+        if (task is FileDownloadTask) {
+            files.remove(task)
+            if (task.file.isFile) job.file(task.file.name)
+        }
+    }
+}
+
 internal const val VERITY_ID = "Verity-6.0.0"
 
 private fun pageFade(): ContentTransform =
@@ -69,6 +99,19 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         return Transfer.begin(name).also { transfer=it }
     }
     DisposableEffect(Unit) { onDispose { transfer?.stop() } }
+    // If the player switches tabs and the foreground service was unavailable,
+    // a paused/offline worker must still notice network restoration.
+    val pending = transfer ?: host.launchFiles
+    LaunchedEffect(pending, host.pages.last()) {
+        if (pending != null && host.pages.last() != PlayPage.Home) {
+            val network = host.getSystemService(android.net.ConnectivityManager::class.java)
+            while (pending.active) {
+                val caps = network?.getNetworkCapabilities(network.activeNetwork)
+                pending.networkAvailable(caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)==true)
+                delay(1000)
+            }
+        }
+    }
     var installing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     // NavDisplay retains entries. Read these as observable state in both the entry and its footer.
@@ -76,7 +119,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     LaunchedEffect(host) { host.updates.resume() }
-    LaunchedEffect(busy) { if (busy) host.updates.dismiss() }
+    var preflight by remember { mutableStateOf(false) }
     DisposableEffect(busy) {
         host.preparing = busy
         view.keepScreenOn = busy
@@ -95,7 +138,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         cn.songxu.download.LauncherBarColors(host)
         val styles = NexioTheme.textStyles
         val colors = NexioTheme.colorScheme
-        if (!busy && host.launchNotice == null && (current == PlayPage.Home || current == PlayPage.Settings))
+        if (!busy && host.launchNotice == null)
             host.updates.Dialog()
         host.launchNotice?.let { notice ->
             OverlayDialog(show=true,title=notice.title,onDismissRequest={notice.dismiss()}) {
@@ -108,7 +151,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
             }
         }
         Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding()
-            .padding(horizontal=20.dp,vertical=16.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            .padding(horizontal=18.dp,vertical=8.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
             NavDisplay(
                 backStack = host.pages,
                 onBack = { host.backPage() },
@@ -129,33 +172,21 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             }
                             when (page) {
                                 PlayPage.Home -> {
-                                    Card(Modifier.fillMaxWidth()) {
-                                        Box(Modifier.fillMaxWidth().heightIn(max=320.dp).aspectRatio(1.5f)
-                                            .background(NexioDarkColorScheme.background)) {
-                                            val art = cover
-                                            if (art != null) {
-                                                Image(art, null, Modifier.matchParentSize(), contentScale=ContentScale.Crop)
-                                            } else {
-                                                Image(NexioIcons.Messages, null, Modifier.align(Alignment.Center).size(52.dp),
-                                                    colorFilter=ColorFilter.tint(NexioDarkColorScheme.onBackground))
-                                            }
-                                            NexioText("Verity", modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
-                                                style=styles.title1, color=NexioDarkColorScheme.onBackground)
-                                        }
-                                    }
-                                    if (busy || status.isNotEmpty()) Column(Modifier.fillMaxWidth(),
+                                    cn.songxu.download.JourneyArt(busy, cover)
+                                    if (busy || status.isNotEmpty() || !loaded) Column(Modifier.fillMaxWidth(),
                                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                                        val session=transfer
+                                        val session=transfer ?: host.launchFiles
                                         if (busy && session!=null) {
-                                            DownloadStatus(session,status,onStop={ session.stop() })
-                                        } else if (busy) {
-                                            NexioText(host.verityLaunch.ifEmpty { status },style=styles.body1,color=colors.onBackground)
+                                            DownloadStatus(session, "正在整理游戏文件…",
+                                                onStop=if (installing) ({ session.stop() }) else null)
+                                        } else if (busy || !loaded) {
+                                            NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "读取角色和游戏文件…" } },style=styles.body1,color=colors.onBackground)
                                             LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp),null)
                                         } else if (status.isNotEmpty()) {
                                             NexioText(status,color=if(deferred) colors.onSurfaceVariantSummary else colors.error)
                                         }
                                     }
-                                    if (!busy) {
+                                    if (!busy && loaded) {
                                         if (account.isBlank()) {
                                             Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                                                 horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -170,8 +201,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                         Card(Modifier.fillMaxWidth()) {
                                             if (account.isNotBlank()) ArrowPreference(title=account,summary="切换角色",
                                                 startAction={Image(NexioIcons.ContactsCircle,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={host.openPage(PlayPage.Roles)})
-                                            ArrowPreference(title="怎么玩",summary="创建世界、移动和聊天",startAction={Image(NexioIcons.Help,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={host.openPage(PlayPage.Help)})
-                                            ArrowPreference(title="设置",summary="画面、触控和 Verity 对话",startAction={Image(NexioIcons.Settings,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={host.openPage(PlayPage.Settings)})
+                                            if (host.getSharedPreferences("play_options", 0).getBoolean("local_chat",true))
+                                                BasicComponent(title="林间来信", summary="天黑了，记得带上灯。进了世界，打开聊天，和我说声「你好」吧。")
+                                            else BasicComponent(title="入夜之前",summary="先找些木头做工作台，再搭一间能过夜的小屋。")
                                         }
                                         if (!ready) NexioText("首次下载建议用 Wi-Fi，中断后可以接着下。",style=styles.body2,color=colors.onBackground)
                                         NexioText("游戏含有突然出现的惊吓画面。",style=styles.footnote1,color=colors.onBackground)
@@ -199,19 +231,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                         }
                                     },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
                                 }
-                                PlayPage.Settings, PlayPage.Quality, PlayPage.Speed, PlayPage.Touch, PlayPage.Chat -> {
-                                    PlaySettings(host, page)
-                                    if (page == PlayPage.Settings) host.updates.ManualCheck()
-                                    if (page == PlayPage.Touch && Controllers.getControllers().size > 1) {
-                                        val setting = if (repo.hasVersion(VERITY_ID)) profile.getVersionSetting(VERITY_ID) else profile.globalVersionSetting
-                                        var selected by remember { mutableStateOf(setting.controller) }
-                                        Card(Modifier.fillMaxWidth()) {
-                                            for (layout in Controllers.getControllers().toList()) {
-                                                ArrowPreference(title=layout.name,summary=if(layout.id==selected) "当前布局" else "使用此布局",
-                                                    onClick={setting.controller=layout.id; selected=layout.id})
-                                            }
-                                        }
-                                    }
+                                PlayPage.Settings -> {
+                                    PlaySettings(host)
+                                    if (!busy) host.updates.ManualCheck()
+                                    else NexioText("准备好游戏后可以检查更新。",style=styles.body2,color=colors.onSurfaceVariantSummary)
                                 }
                                 PlayPage.Help -> {
                                     Card(Modifier.fillMaxWidth()) {
@@ -243,16 +266,16 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     }
                 }
             )
-            if (current != PlayPage.Home) {
-                val detail = current.parent == PlayPage.Settings
-                Button({ host.backPage() },Modifier.fillMaxWidth()) {
-                    NexioText(if (detail) "返回设置" else "返回首页")
-                }
-            } else if (host.verityLaunch.isNotEmpty()) {
+            if (current == PlayPage.Roles) {
+                Button({ host.backPage() },Modifier.fillMaxWidth()) { NexioText("返回首页") }
+            } else if (current == PlayPage.Home && host.verityLaunch.isNotEmpty()) {
                 Button({host.cancelLaunch?.invoke()},Modifier.fillMaxWidth()) { NexioText("取消启动") }
-            } else if (!installing) {
+            } else if (current == PlayPage.Home && preflight) {
+                NexioText("正在检查更新…", style=styles.body2, color=colors.onBackground)
+                LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+            } else if (current == PlayPage.Home && !installing) {
                 Button(onClick={
-                    if (busy || !loaded) return@Button
+                    if (busy || preflight || !loaded) return@Button
                     if (account.isBlank()) {
                         if (!validName) return@Button
                         val name = nickname.ifBlank { PlayerNames.next("") }
@@ -261,31 +284,25 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         Accounts.setSelectedAccount(entry)
                         account=entry.character
                     }
-                    deferred=false
-                    installing=true
-                    status="正在准备游戏…"
+                    preflight=true
                     scope.launch {
+                        try {
+                            if (!host.updates.beforePlay()) return@launch
+                        } finally { preflight=false }
+                        deferred=false
+                        installing=true
+                        status="正在读取游戏文件…"
                         if (!ready) host.fileDownloads.begin()
                         try {
                             if (!installed()) {
-                                val session=stage("下载游戏文件")
+                                val session=stage("下载游戏本体和运行库")
                                 withContext(Dispatchers.IO) {
                                     var attempt=0
                                     while (!installed()) {
                                         session.check()
                                         val job=profile.getDependency().gameBuilder().name(VERITY_ID)
                                             .gameVersion("1.20.1").version("forge","47.3.19").buildAsync().executor()
-                                        job.addTaskListener(object: TaskListener(){
-                                            override fun onRunning(task: Task<*>) {
-                                                if (task.javaClass.name.contains("ForgeNewInstallTask")) {
-                                                    status="正在安装游戏…"
-                                                    session.checking=true
-                                                }
-                                            }
-                                            override fun onFinished(task: Task<*>) {
-                                                if (task is FileDownloadTask && task.file.isFile) session.file(task.file.name)
-                                            }
-                                        })
+                                        job.addTaskListener(GameProgress(session))
                                         if (job.test()) { repo.refreshVersions(); break }
                                         if (session.stopped) throw Transfer.Stopped()
                                         val cause=job.exception ?: Exception("安装中断")
@@ -302,9 +319,9 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             val mods=stage("下载 Verity")
                             status="正在检查模组…"
                             withContext(Dispatchers.IO) {
-                                VerityMods.prepare(root) { if (it=="100%") mods.checking=true }
+                                VerityMods.prepare(root) {}
                                 if (mods.stopped) throw Transfer.Stopped()
-                                PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all)
+                                PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all, host.resources.displayMetrics.widthPixels)
                             }
                             ready=true
                             mods.finish()
@@ -312,6 +329,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             status="游戏已准备好"
                             host.fileDownloads.end("游戏已准备好")
                             host.fileDownloads.resumeWhenVisible()
+                            if (host.pages.size > 1) host.backPage()
                             status="正在准备对话…"
                             val enabled=withContext(Dispatchers.IO) {
                                 try {
@@ -356,6 +374,23 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     }
                 }
             }
+            val tabs = listOf(PlayPage.Home, PlayPage.Help, PlayPage.Settings)
+            val home = if (busy) "进度" else "首页"
+            BottomBar(
+                items=listOf(BottomBarItem(NexioIcons.Home,home,home),
+                    BottomBarItem(NexioIcons.Help,"怎么玩","怎么玩"),
+                    BottomBarItem(NexioIcons.Settings,"设置","设置")),
+                selectedIndex=tabs.indexOf(current).coerceAtLeast(0),
+                onSelect={ index ->
+                    val target = tabs[index]
+                    if (!preflight && current != target) {
+                        if (host.pages.size > 1) host.backPage()
+                        if (target != PlayPage.Home) host.openPage(target)
+                    }
+                },
+                backdrop=remember { emptyBackdrop() },
+                modifier=Modifier.fillMaxWidth()
+            )
         }
     }
 }

@@ -163,6 +163,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
     internal var verityLaunch by androidx.compose.runtime.mutableStateOf("")
     internal var cancelLaunch: (() -> Unit)? = null
+    internal var launchFiles by androidx.compose.runtime.mutableStateOf<cn.songxu.download.Transfer?>(null)
     internal var preparing = false
     internal val fileDownloads = cn.songxu.download.DownloadAccess(this)
     internal val updates = UpdatePrompt(this)

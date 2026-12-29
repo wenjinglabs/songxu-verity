@@ -81,9 +81,11 @@ private fun buildNotice(ctx: Context, screen: String, title: String, detail: Str
         .setContentIntent(pending).setOngoing(job != null)
         .setCategory(Notification.CATEGORY_PROGRESS).apply {
             if (job != null) {
-                val total = job.total
-                val percent = if (total > 0) (job.done.coerceIn(0,total)*100/total).toInt() else 0
-                setProgress(100,percent,total <= 0 || job.checking)
+                val file = job.currentFile()
+                val total = file?.total ?: job.total
+                val done = file?.done ?: job.done
+                val percent = if (total > 0) (done.coerceIn(0,total)*100/total).toInt() else 0
+                setProgress(100,percent,total <= 0 || (done>=total && !job.checking))
                 if (Build.VERSION.SDK_INT >= 31)
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
@@ -122,21 +124,24 @@ open class PlayDownloads : Service() {
     }
 
     private fun notice(job: Transfer): Notification {
+        val file=job.currentFile()
         val title = when {
             job.stopped -> "正在保存进度"
             job.paused -> "下载已暂停"
+            job.checking -> job.title
             job.offline -> "等待网络恢复"
-            job.checking -> "正在准备游戏"
+            file!=null -> file.name.substringBefore(" · ")
+            job.total > 0 && job.done >= job.total -> "正在整理文件"
             job.retryAt > Transfer.now() -> "网络不稳定，正在重试"
             else -> job.title.ifBlank { "准备下载" }
         }
-        val total = job.total
+        val total = file?.total ?: job.total
         val detail = when {
             job.paused -> "点这里返回，选择继续下载"
-            job.offline -> "联网后自动继续"
-            job.checking || total <= 0 -> "点这里查看进度"
+            job.offline && !job.checking -> "联网后自动继续"
+            total <= 0 || (file==null && !job.checking && job.done >= total) -> job.detail.ifBlank { "点这里查看进度" }
             else -> {
-                val done = job.done.coerceIn(0,total)
+                val done = (file?.done ?: job.done).coerceIn(0,total)
                 "${done*100/total}%  ·  ${done/1000000} / ${(total+999999)/1000000} MB"
             }
         }

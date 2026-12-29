@@ -57,9 +57,10 @@ class StartActivity: ComponentActivity() {
                     var canStart by remember { mutableStateOf(Engine.local(host) ||
                         getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false) }
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
-                        .safeDrawingPadding().padding(22.dp), verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                        Spacer(Modifier.height(16.dp))
-                        NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
+                        .safeDrawingPadding().then(if (accepted) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        .padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        if (accepted) cn.songxu.download.JourneyArt(error.isEmpty())
+                        else NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!arm64) {
                             NexioText("这台设备暂不支持 Verity，请换用 64 位 ARM 安卓手机。", color=NexioTheme.colorScheme.onBackground)
                         } else if (!accepted) {
@@ -86,10 +87,8 @@ class StartActivity: ComponentActivity() {
                                 }
                             }
                         } else if (!canStart) {
-                            Spacer(Modifier.weight(1f))
                             NexioText("要使用当前网络下载吗？", style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
                             NexioText("启动组件约 ${totalMB} MB，之后还要准备游戏文件。建议连接 Wi-Fi。", style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
-                            Spacer(Modifier.weight(1f))
                             Button({ canStart=true }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
                             Button({ finish() }, Modifier.fillMaxWidth()) { NexioText("稍后再玩") }
                         } else {
@@ -101,17 +100,18 @@ class StartActivity: ComponentActivity() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         check(prefs.edit().putInt("legal_agreement_version",5).commit())
-                                        Engine.prepare(host) { if (it==100) active.checking=true }
+                                        Engine.prepare(host) {}
                                     }
                                     // Android blocks opening another screen behind an unrelated app.
                                     // Use that time to fetch the same runtime archive the next screen consumes.
                                     if (!downloads.visible && Build.VERSION.SDK_INT >= 30 &&
                                         !getDir("runtime",MODE_PRIVATE).resolve("java/jre17/.verity-ready").isFile) {
-                                        val pack = Transfer.begin("准备游戏环境")
+                                        val pack = Transfer.begin("下载游戏运行包")
                                         task = pack
                                         try {
                                             withContext(Dispatchers.IO) {
-                                                cn.songxu.download.RuntimePack.fetch(host) { if (it==100) pack.checking=true }
+                                                cn.songxu.download.RuntimePack.fetch(host) {}
+                                                pack.phase("打开游戏运行包","准备解压",0,true)
                                             }
                                         } catch (e: java.io.IOException) {
                                             // The runtime installer also has an upstream mirror.
@@ -140,7 +140,6 @@ class StartActivity: ComponentActivity() {
                                     }
                                 } finally { task?.finish(); downloads.end(); keepScreenOn=false }
                             }
-                            Spacer(Modifier.weight(1f))
                             if (android10Ready) {
                                 NexioText("再确认一次就好了", style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
                                 NexioText("安卓 10 需要由系统安装游戏组件。请允许安装后回到这里，再点一次下方按钮。",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
@@ -149,13 +148,12 @@ class StartActivity: ComponentActivity() {
                                 if (error.isNotEmpty()) NexioText(error, color=NexioTheme.colorScheme.error)
                             } else if (error.isEmpty()) {
                                 task?.let { job ->
-                                    DownloadStatus(job,"正在检查启动组件…",onStop={ job.stop(); finish() })
+                                    DownloadStatus(job,"正在检查下载文件…",onStop={ job.stop(); finish() })
                                 }
                             } else {
                                 NexioText(error,style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
                                 Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
                             }
-                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

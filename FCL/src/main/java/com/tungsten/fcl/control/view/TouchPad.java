@@ -191,7 +191,7 @@ public class TouchPad extends View {
         if (gameMenu.getCursorMode() == FCLBridge.CursorEnabled) {
             if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
                 if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    gameMenu.getInput().setPointer(event.getRawX(), event.getRawY());
+                    gameMenu.getInput().setScreenPointer(event);
                 }
                 // 指针捕获未生效时外接鼠标点击以普通 touch 事件到达，这里补齐按键投递
                 gameMenu.getInput().handleExternalTouchButtons(event);

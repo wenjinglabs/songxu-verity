@@ -61,6 +61,8 @@ final class Engine {
     static synchronized void prepare(Context context, IntConsumer progress) throws Exception {
         File file=apk(context);
         new ParallelFile(file,URL,EngineInfo.BYTES,EngineInfo.DIGEST,progress).download(true);
+        cn.songxu.download.Transfer job=cn.songxu.download.Transfer.current();
+        job.phase("检查启动组件签名","确认文件来自 Verity",0,true);
         checkSigner(context,file);
         if (Build.VERSION.SDK_INT < 30) return;
         File nativeDir=new File(file.getParentFile(),"lib");
@@ -69,22 +71,26 @@ final class Engine {
         Set<String> names=new HashSet<>();
         try (ZipFile zip=new ZipFile(file)) {
             byte[] buf=new byte[131072];
+            long bytes=0;
+            for (String row : EngineInfo.LIBS) bytes+=Long.parseLong(row.split(" ")[1]);
+            job.phase("解压启动组件","准备画面、声音和触控",bytes,true);
             for (String row : EngineInfo.LIBS) {
                 String[] lib=row.split(" ");
                 names.add(lib[0]);
-                if (validLib(nativeDir,lib)) continue;
+                if (validLib(nativeDir,lib)) { job.advance(Long.parseLong(lib[1])); continue; }
                 ZipEntry entry=zip.getEntry("lib/arm64-v8a/"+lib[0]);
                 if (entry==null || entry.getSize()!=Long.parseLong(lib[1])) throw new IOException("Missing library");
                 File tmp=new File(file.getParentFile(),"native.tmp");
                 Files.deleteIfExists(tmp.toPath());
                 try (InputStream in=zip.getInputStream(entry); FileOutputStream out=new FileOutputStream(tmp)) {
                     if (!tmp.setReadOnly()) throw new IOException("Cannot protect library");
-                    for (int n; (n=in.read(buf))!=-1;) out.write(buf,0,n);
+                    for (int n; (n=in.read(buf))!=-1;) { out.write(buf,0,n); job.advance(n); }
                 }
                 Files.move(tmp.toPath(),new File(nativeDir,lib[0]).toPath(),
                     StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
             }
         }
+        job.phase("整理启动组件","即将准备游戏环境",0,true);
         File[] old=nativeDir.listFiles();
         if (old!=null) for (File f : old) if (!names.contains(f.getName())) Files.delete(f.toPath());
         // Keep save data, installed runtimes and unrelated caches. Remove only obsolete module copies.

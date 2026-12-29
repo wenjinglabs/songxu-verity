@@ -25,7 +25,7 @@ public final class ResourcePool {
     private synchronized void update(Item item, long bytes) {
         counts.put(item.name, bytes);
         long done=counts.values().stream().mapToLong(Long::longValue).sum();
-        if (total>3000000 && !item.name.endsWith(".apk")) task.bytes(done,total);
+        if (!item.name.endsWith(".apk")) task.bytes(done,total);
         int percent=(int)(done*100/total);
         if(percent!=previous) {
             previous=percent;
@@ -33,30 +33,45 @@ public final class ResourcePool {
         }
     }
     static boolean valid(File file, Item item) throws Exception {
-        if(!file.isFile() || file.length()!=item.bytes) return false;
+        return valid(file,item,null);
+    }
+    static boolean valid(File file, Item item, Transfer job) throws Exception {
+        if(!file.isFile() || file.length()!=item.bytes) {
+            if(job!=null) job.advance(item.bytes);
+            return false;
+        }
         MessageDigest digest=MessageDigest.getInstance(item.hash().length()==64 ? "SHA-256" : "SHA-512");
         try(InputStream in=new FileInputStream(file)) {
             byte[] buf=new byte[131072];
-            for(int n;(n=in.read(buf))!=-1;) digest.update(buf,0,n);
+            for(int n;(n=in.read(buf))!=-1;) { digest.update(buf,0,n); if(job!=null) job.advance(n); }
         }
         StringBuilder hex=new StringBuilder();
         for(byte b:digest.digest()) hex.append(Integer.toHexString((b&255)+256).substring(1));
         return item.hash.contentEquals(hex);
     }
+    static void optional(File dir, Item item) throws Exception {
+        new ResourcePool(dir,new Item[]{item}, ignored -> {}).fetch(item,false,true);
+    }
+
     private void fetch(Item item, boolean updateApk) throws Exception {
+        fetch(item, updateApk, false);
+    }
+
+    private void fetch(Item item, boolean updateApk, boolean optional) throws Exception {
         File destination=new File(root,item.name);
         Files.createDirectories(destination.getParentFile().toPath());
         if(valid(destination,item)){ update(item,item.bytes); return; }
         File temp=new File(destination.getPath()+".part");
         for(int attempt=0;attempt<3;attempt++) {
             if(Thread.interrupted()) throw new InterruptedException();
+            if (optional && task.offline) return;
             if (!updateApk) task.check();
             HttpURLConnection c=(HttpURLConnection)new URL(item.url).openConnection();
             try {
                 long start=temp.length();
                 if(start>=item.bytes) start=0;
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(30000);
+                c.setConnectTimeout(optional ? 3000 : 15000);
+                c.setReadTimeout(optional ? 5000 : 30000);
                 if (updateApk) c.setInstanceFollowRedirects(false);
                 c.setRequestProperty("User-Agent","Songxu-Verity (Android)");
                 c.setRequestProperty("Accept-Encoding","identity");
@@ -83,7 +98,7 @@ public final class ResourcePool {
                 Files.move(temp.toPath(),destination.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
                 return;
             } catch(IOException failure) {
-                if(attempt==2) throw failure;
+                if(optional || attempt==2) throw failure;
                 if (task.active && !updateApk) task.retry(attempt+1);
                 else Thread.sleep(600L*(attempt+1));
             } finally {c.disconnect();}

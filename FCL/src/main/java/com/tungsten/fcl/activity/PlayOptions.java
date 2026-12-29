@@ -17,33 +17,37 @@ final class PlayOptions {
     };
 
     static void apply(File root, File files, Map<String, ?> prefs) throws IOException {
-        if (prefs.isEmpty()) return;
+        apply(root, files, prefs, 1080);
+    }
+
+    static void apply(File root, File files, Map<String, ?> prefs, int shortSide) throws IOException {
         Path options = new File(root, "options.txt").toPath();
         List<String> lines = read(options);
-        if (prefs.containsKey("quality")) {
-            int q = (int) prefs.get("quality");
-            option(lines, "renderDistance", new int[]{3, 5, 8}[q]);
-            option(lines, "simulationDistance", q == 2 ? 6 : 5);
-            option(lines, "particles", 2 - q);
-            option(lines, "graphicsMode", q == 0 ? 0 : 1);
-            option(lines, "entityShadows", q != 0);
-        }
-        if (prefs.containsKey("speed")) {
-            int s = (int) prefs.get("speed");
-            option(lines, "maxFps", new int[]{30, 60, 90}[s]);
-            option(lines, "enableVsync", s != 2);
-        }
+        option(lines, "renderDistance", 3);
+        option(lines, "simulationDistance", 5);
+        option(lines, "particles", 2);
+        option(lines, "graphicsMode", 0);
+        option(lines, "entityShadows", false);
+        option(lines, "biomeBlendRadius", 0);
+        option(lines, "renderClouds", "\"false\"");
+        option(lines, "ao", false);
+        option(lines, "mipmapLevels", 0);
+        option(lines, "entityDistanceScaling", 0.5);
+        option(lines, "maxFps", 260); // Unlimited in the 1.20.1 options slider.
+        option(lines, "enableVsync", false);
         if (prefs.containsKey("jump")) option(lines, "autoJump", prefs.get("jump"));
-        if (prefs.containsKey("quality") || prefs.containsKey("speed") || prefs.containsKey("jump"))
-            save(options, lines);
+        save(options, lines);
 
-        if (prefs.containsKey("turn") || prefs.containsKey("opacity") || prefs.containsKey("speed")) {
+        // Keep the game UI legible on smaller displays and cap the rendering workload on high-DPI ones.
+        {
             Path menu = new File(files, "menu_setting.json").toPath();
             String source = String.join("\n", read(menu)).trim();
             JsonObject obj = source.isEmpty() ? new JsonObject() : JsonParser.parseString(source).getAsJsonObject();
             if (prefs.containsKey("turn")) obj.addProperty("mouseSensitivity", (int) prefs.get("turn") / 100.0);
             if (prefs.containsKey("opacity")) obj.addProperty("controlsOpacity", (int) prefs.get("opacity"));
-            if (prefs.containsKey("speed")) obj.addProperty("requestMaxRefreshRate", (int) prefs.get("speed") == 2);
+            obj.addProperty("requestMaxRefreshRate", true);
+            obj.addProperty("forceResolution", false);
+            obj.addProperty("windowScale", Math.max(0.4, Math.min(1.0, 600.0 / Math.max(1, shortSide))));
             save(menu, java.util.Collections.singletonList(obj.toString()));
         }
 

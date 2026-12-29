@@ -16,7 +16,45 @@ public final class Transfer {
     public static final class Stopped extends CancellationException {}
     private Transfer(String title) { this.title=title; active=!title.isEmpty(); }
 
-    public final String title;
+    public volatile String title;
+    public volatile String detail = "";
+    public volatile int processors, processed;
+    public static final class FileProgress {
+        public final String name;
+        public final long done, total;
+        public FileProgress(String name, long done, long total) {
+            this.name=name;
+            this.done=done;
+            this.total=total;
+        }
+    }
+    public volatile java.util.function.Supplier<FileProgress> focus;
+    public FileProgress currentFile() {
+        java.util.function.Supplier<FileProgress> source=focus;
+        if (source==null || checking || (fileCount>0 && files<fileCount)) return null;
+        return source.get();
+    }
+
+    // Switch units at a phase boundary. Never display the previous phase's completed bytes.
+    public synchronized void phase(String name, String description, long size, boolean local) {
+        if (!active) return;
+        total=0;
+        done=0;
+        fileCount=files=0;
+        sizes.clear();
+        complete.clear();
+        checking=local;
+        detail=description;
+        title=name;
+        retryAt=0;
+        lastRead=0;
+        total=size;
+    }
+
+    public void advance(long n) {
+        if (stopped || Thread.currentThread().isInterrupted()) throw new Stopped();
+        if (active && checking) done+=n;
+    }
     public volatile boolean active, paused, offline, stopped, checking;
     public volatile long done, total, retryAt, lastRead;
     public volatile int files, fileCount;
@@ -27,6 +65,7 @@ public final class Transfer {
 
     public synchronized void finish() {
         active=false;
+        focus=null;
         paused=false;
         offline=false;
         notifyAll();
@@ -80,6 +119,9 @@ public final class Transfer {
         if (!active) return;
         sizes.clear();
         sizes.putAll(index);
+        title="下载声音和材质";
+        detail="包括环境音、方块和物品贴图";
+        checking=false;
         complete.clear();
         done=0;
         total=0;

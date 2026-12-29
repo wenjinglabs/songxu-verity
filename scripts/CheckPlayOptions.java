@@ -12,7 +12,7 @@ class CheckPlayOptions {
         var menu = dir.resolve("menu_setting.json");
         var chat = dir.resolve("config/verity-common.toml");
         PlayOptions.apply(root, root, Map.of());
-        assert !Files.exists(options);
+        assert Files.readAllLines(options).contains("maxFps:260");
         PlayOptions.apply(root, root, Map.of("called", true));
         assert Files.readString(chat).contains("requireVerity = true");
         Files.writeString(chat, "[AISettings]\nkey = \"preserved\"\n[Custom]\ncustomPersonality = \"\"\n[GeneralSettings]\nother = 1\n");
@@ -29,10 +29,11 @@ class CheckPlayOptions {
             assert text.contains(new String[]{"= \"\"", "温柔", "活泼"}[i]);
             var lines = Files.readAllLines(options);
             assert lines.contains("lang:zh_cn") && lines.contains("autoJump:true");
-            assert lines.contains("renderDistance:" + new int[]{3,5,8}[i]);
-            assert lines.contains("maxFps:" + (i+1)*30);
+            assert lines.contains("renderDistance:3");
+            assert lines.contains("maxFps:260");
             assert lines.stream().filter(l -> l.startsWith("maxFps:")).count() == 1;
             var obj = JsonParser.parseString(Files.readString(menu)).getAsJsonObject();
+            assert obj.get("windowScale").getAsDouble()<1 && obj.get("requestMaxRefreshRate").getAsBoolean();
             assert obj.get("extra").getAsBoolean() && obj.get("controlsOpacity").getAsInt()==55;
             assert obj.get("mouseSensitivity").getAsDouble()==1.35;
         }
