@@ -140,7 +140,7 @@ internal fun PlaySettings(host: MainActivity) {
                 val original=Profiles.getSelectedProfile().getVersionSetting(VERITY_ID).controller
                 mutableStateOf(VerityControls.selected(host,original))
             }
-            SwitchPreference(title="黄豆探险键位",summary="轻点互动开灯，长按才会丢弃。关闭后用原来的键位，下次进游戏生效。",
+            SwitchPreference(title="黄豆探险键位",summary="左手摇杆移动，右手点中文按键。关闭后用原来的键位，下次进游戏生效。",
                 checked=explore, onCheckedChange={
                     explore=it
                     prefs.edit().putBoolean(VerityControls.OPTION, it).apply()
@@ -186,9 +186,9 @@ internal fun ChatSettings(host: MainActivity) {
         SwitchPreference(title="和 Verity 聊天", summary="使用本机台词，不用联网，不限次数。",
             checked=chat, onCheckedChange={ chat=it; setOption("local_chat",it) })
         if (chat) {
-            SwitchPreference(title="游戏里显示语音按钮", summary="进入世界点「语音」可开启免提，关闭这个按钮也会取消自动开麦。",
+            SwitchPreference(title="游戏里显示语音按钮", summary="进入世界点「开麦」可开启免提，关闭这个按钮也会取消自动开麦。",
                 checked=mic, onCheckedChange={ mic=it; setOption("voice_button",it) })
-            if(mic && handsFree) SwitchPreference(title="进入世界自动开麦", summary="说完自动回复。关闭后可在游戏里点「语音」重新开启。",
+            if(mic && handsFree) SwitchPreference(title="进入世界自动开麦", summary="说完自动回复。关闭后可在游戏里点「开麦」重新开启。",
                 checked=handsFree, onCheckedChange={ if(!it) setOption("hands_free",false) })
             SwitchPreference(title="播放 Verity 的声音", summary="准备好语音包后，黄豆会主动搭话，用英语说话并显示中文字幕。",
                 checked=read, onCheckedChange={ read=it; prefs.edit().putBoolean("read_aloud",it).apply() })

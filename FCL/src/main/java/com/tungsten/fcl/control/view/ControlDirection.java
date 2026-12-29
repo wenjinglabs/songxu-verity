@@ -333,7 +333,38 @@ public class ControlDirection extends RelativeLayout implements CustomView {
     private GradientDrawable drawableArea;
     private GradientDrawable drawableRocker;
 
+    // Draw guides after the existing FCL base and before its moving thumb.
+    private final Paint stickGuide = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean showStickGuide;
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        boolean more = super.drawChild(canvas, child, drawingTime);
+        if (child == area && showStickGuide) {
+            float u = getWidth() / 428f;
+            int state = canvas.save();
+            canvas.translate(getWidth() * 0.5f, getHeight() * 0.5f);
+            stickGuide.setStyle(Paint.Style.STROKE);
+            stickGuide.setStrokeWidth(1.7f * u);
+            stickGuide.setColor(0x2bcde9ff);
+            canvas.drawCircle(0, 0, 125 * u, stickGuide);
+            canvas.drawCircle(0, 0, 197 * u, stickGuide);
+            stickGuide.setStrokeCap(Paint.Cap.ROUND);
+            stickGuide.setStrokeWidth(7 * u);
+            stickGuide.setColor(0xcfd8f1ff);
+            for (int i = 0; i < 4; ++i) {
+                canvas.drawLine(-20 * u, -150 * u, 0, -165 * u, stickGuide);
+                canvas.drawLine(0, -165 * u, 20 * u, -150 * u, stickGuide);
+                canvas.rotate(90);
+            }
+            canvas.restoreToCount(state);
+        }
+        return more;
+    }
+
     private void refreshStyle(ControlDirectionData data) {
+        showStickGuide = data.getStyle().getStyleType() == ControlDirectionStyle.Type.ROCKER
+                && "黄豆摇杆 · 移动".equals(data.getStyle().getName());
         int viewSize = getSize();
         if (data.getStyle().getStyleType() == ControlDirectionStyle.Type.BUTTON) {
             drawableNormal = new GradientDrawable();
@@ -375,7 +406,13 @@ public class ControlDirection extends RelativeLayout implements CustomView {
             drawableArea.setColor(data.getStyle().getRockerStyle().getBgFillColor());
             drawableRocker = new GradientDrawable();
             drawableRocker.setStroke(ConvertUtils.dip2px(getContext(), data.getStyle().getRockerStyle().getRockerStrokeWidth() / 10f), data.getStyle().getRockerStyle().getRockerStrokeColor());
-            drawableRocker.setColor(data.getStyle().getRockerStyle().getRockerFillColor());
+            int fill = data.getStyle().getRockerStyle().getRockerFillColor();
+            if (showStickGuide) {
+                drawableRocker.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+                drawableRocker.setColors(new int[] {0xade3f6ff, fill, 0x7a658eab});
+            } else {
+                drawableRocker.setColor(fill);
+            }
             removeAllViews();
             addView(area, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             addView(rocker, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));

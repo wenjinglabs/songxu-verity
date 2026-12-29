@@ -8,7 +8,12 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -121,11 +126,21 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     init {
         if(showButton) {
             val view=ComposeView(host).apply {
-                translationX=resources.displayMetrics.heightPixels * 0.24f
                 setContent {
                     if(playing || open) NexioTheme(isDark=true) {
+                        // Match FCL's 164 x 112 keys and top row, relative to the short edge.
+                        val screenHeight=LocalConfiguration.current.screenHeightDp.dp
+                        val density=LocalDensity.current
+                        val height=screenHeight*0.112f
+                        val width=screenHeight*0.164f
+                        val live=running || (automatic && !failed && hasMic() &&
+                            server.inWorld && (ready || files.installed()))
+                        val ink=if(live) Color(0xFFBEFFE2) else Color(0xFFF4FAFF)
+                        SideEffect {
+                            translationX=with(density) { (screenHeight*0.24f).toPx() }
+                        }
                         Button({
-                            if(running || (automatic && !failed && hasMic() && files.installed() && server.inWorld)) {
+                            if(live) {
                                 disableAuto()
                             } else {
                                 if(delivering) stopLoop()
@@ -133,12 +148,17 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                                 syncLoop()
                                 if(!ready && files.installed()) install()
                             }
-                        },Modifier.widthIn(min=68.dp)) {
-                            NexioText(when {
-                                running -> "关麦"
-                                automatic && !failed && hasMic() && files.installed() && server.inWorld -> "取消免提"
-                                else -> "语音"
-                            })
+                        },modifier=Modifier.displayCutoutPadding().padding(top=screenHeight*0.022f)
+                            .size(width,height)
+                            .border(1.dp,if(live) Color(0xFA68F3B5) else Color(0x94EBF8FF),CircleShape),
+                            minWidth=0.dp,minHeight=0.dp,cornerRadius=height/2f,
+                            insideMargin=PaddingValues(0.dp),
+                            colors=ButtonDefaults.buttonColors(
+                                color=if(live) Color(0xD907563D) else Color(0xA80B1520),
+                                contentColor=ink)) {
+                            val fontSize=with(density) { (height*0.34f).toSp() }
+                            NexioText(if(live) "关麦" else "开麦",color=ink,
+                                style=NexioTheme.textStyles.body2.copy(fontSize=fontSize,lineHeight=fontSize*1.3f))
                         }
                         if(open) panel()
                     }
@@ -320,7 +340,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 if(result.isFailure || result.getOrNull()==null) {
                     failed=true
                     stopLoop()
-                    status="免提已暂停，点「语音」重试"
+                    status="免提已暂停，点「开麦」重试"
                     return@decoded
                 }
                 val raw=result.getOrNull().orEmpty().filterNot { it.isWhitespace() }.take(160)
@@ -391,7 +411,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 if(ok) syncLoop()
                 else if(automatic && !open) {
                     failed=true
-                    status="语音准备失败，点「语音」重试"
+                    status="语音准备失败，点「开麦」重试"
                 }
                 if(ok && foreground && turn==id && read && open && !automatic) answer?.let { speak(it) }
             }
