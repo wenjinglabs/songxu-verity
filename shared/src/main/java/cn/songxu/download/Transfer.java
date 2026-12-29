@@ -28,10 +28,30 @@ public final class Transfer {
             this.total=total;
         }
     }
+    public static final class Component {
+        public final String name;
+        public final long size;
+        public volatile long bytes;
+        public volatile boolean started, ready;
+
+        Component(String name, long size) { this.name=name; this.size=size; }
+    }
+    public volatile List<Component> components=Collections.emptyList();
+    synchronized void startComponents(String title, List<Component> list) {
+        long totalBytes=0;
+        for (Component c:list) totalBytes+=c.size;
+        phase(title,"",totalBytes,false);
+        components=Collections.unmodifiableList(list);
+    }
+    synchronized void report(Component part, long bytes) {
+        if (!active || !components.contains(part)) return;
+        done+=bytes-part.bytes;
+        part.bytes=bytes;
+    }
     public volatile java.util.function.Supplier<FileProgress> focus;
     public FileProgress currentFile() {
         java.util.function.Supplier<FileProgress> source=focus;
-        if (source==null || checking || (fileCount>0 && files<fileCount)) return null;
+        if (!components.isEmpty() || source==null || checking || (fileCount>0 && files<fileCount)) return null;
         return source.get();
     }
 
@@ -40,6 +60,7 @@ public final class Transfer {
         if (!active) return;
         total=0;
         done=0;
+        components=Collections.emptyList();
         fileCount=files=0;
         sizes.clear();
         complete.clear();

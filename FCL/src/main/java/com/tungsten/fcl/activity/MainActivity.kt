@@ -154,13 +154,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     /** 通知点击进入后待执行的"定位到下载页"请求（uiManager 初始化前先排队） */
     private var pendingOpenDownload = false
     internal var launchNotice by androidx.compose.runtime.mutableStateOf<LaunchNotice?>(null)
-    internal val pages = androidx.compose.runtime.mutableStateListOf(PlayPage.Home)
-    internal fun openPage(page: PlayPage) {
-        if (pages.last() == page.parent) pages.add(page)
-    }
-    internal fun backPage() {
-        if (pages.size > 1) pages.removeAt(pages.lastIndex)
-    }
+    internal val navigation = LauncherNavigation()
     internal var verityLaunch by androidx.compose.runtime.mutableStateOf("")
     internal var cancelLaunch: (() -> Unit)? = null
     internal var launchFiles by androidx.compose.runtime.mutableStateOf<cn.songxu.download.Transfer?>(null)
@@ -171,9 +165,8 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        savedInstanceState?.getStringArrayList("verity.navigation")?.forEach { name ->
-            PlayPage.entries.firstOrNull { it.name == name }?.let(::openPage)
-        }
+        navigation.restore(savedInstanceState?.getString("verity.page")
+            ?: savedInstanceState?.getStringArrayList("verity.navigation")?.lastOrNull())
         modpackHandled = savedInstanceState?.getBoolean("modpack_handled") ?: false
         instance = WeakReference(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -441,7 +434,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (launchNotice != null) launchNotice?.dismiss?.invoke()
             else if (updates.visible) updates.dismiss()
-            else if (pages.size > 1) backPage()
+            else if (navigation.current.parent != null) navigation.back()
             else if (verityLaunch.isBlank()) moveTaskToBack(true)
             return true
         }
@@ -508,7 +501,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putStringArrayList("verity.navigation", ArrayList(pages.drop(1).map { it.name }))
+        outState.putString("verity.page", navigation.current.name)
         outState.putBoolean("modpack_handled", modpackHandled)
     }
 

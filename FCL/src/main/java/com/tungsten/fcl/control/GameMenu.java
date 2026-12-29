@@ -50,6 +50,7 @@ import com.tungsten.fcl.control.data.ControlButtonStyle;
 import com.tungsten.fcl.control.data.ControlDirectionData;
 import com.tungsten.fcl.control.data.ControlDirectionStyle;
 import com.tungsten.fcl.control.data.ControlViewGroup;
+import com.tungsten.fcl.control.data.BaseInfoData;
 import com.tungsten.fcl.control.data.CustomControl;
 import com.tungsten.fcl.control.data.DirectionStyles;
 import com.tungsten.fcl.control.data.QuickInputTexts;
@@ -125,6 +126,58 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
 
     private View layout;
     private RelativeLayout baseLayout;
+    private final android.graphics.Rect controlInsets = new android.graphics.Rect();
+
+    public android.graphics.Rect getControlInsets() { return controlInsets; }
+
+    // Map the controller's saved 0..1000 positions into the usable rectangle. Do not
+    // pad baseLayout: it also hosts the cursor, inventory bar and full-screen touch pad.
+    public void positionControl(View view, BaseInfoData info, int width, int height) {
+        int w = baseLayout.getWidth() > 0 ? baseLayout.getWidth() : AndroidUtilKt.getScreenWidth();
+        int h = baseLayout.getHeight() > 0 ? baseLayout.getHeight() : AndroidUtilKt.getScreenHeight();
+        int left = isEditMode() ? 0 : controlInsets.left;
+        int top = isEditMode() ? 0 : controlInsets.top;
+        int right = isEditMode() ? 0 : controlInsets.right;
+        int bottom = isEditMode() ? 0 : controlInsets.bottom;
+        view.setX(left + Math.round(Math.max(0, w-left-right-width) * (info.getXPosition()/1000f)));
+        view.setY(top + Math.round(Math.max(0, h-top-bottom-height) * (info.getYPosition()/1000f)));
+    }
+
+    private void restoreControlPositions() {
+        for (int i = 0; i < baseLayout.getChildCount(); i++) {
+            View child = baseLayout.getChildAt(i);
+            if (child instanceof com.tungsten.fcl.control.view.ControlButton b && b.getData() != null) {
+                positionControl(b, b.getData().getBaseInfo(), b.getLayoutParams().width, b.getLayoutParams().height);
+            } else if (child instanceof com.tungsten.fcl.control.view.ControlDirection d && d.getData() != null) {
+                positionControl(d, d.getData().getBaseInfo(), d.getSize(), d.getSize());
+            }
+        }
+        if (menuView != null) menuView.initPosition();
+    }
+
+    private void trackCutout() {
+        baseLayout.setOnApplyWindowInsetsListener((view, insets) -> {
+            android.view.DisplayCutout cutout = insets.getDisplayCutout();
+            android.graphics.Rect edges = new android.graphics.Rect();
+            if (cutout != null) {
+                edges.set(cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(),
+                          cutout.getSafeInsetRight(), cutout.getSafeInsetBottom());
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets waterfall = cutout.getWaterfallInsets();
+                    edges.set(Math.max(edges.left, waterfall.left), Math.max(edges.top, waterfall.top),
+                              Math.max(edges.right, waterfall.right), Math.max(edges.bottom, waterfall.bottom));
+                }
+            }
+            if (!controlInsets.equals(edges)) {
+                controlInsets.set(edges);
+                restoreControlPositions();
+            }
+            return insets;
+        });
+        baseLayout.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob) -> {
+            if (r-l != or-ol || b-t != ob-ot) restoreControlPositions();
+        });
+    }
     private TouchPad touchPad;
     private GameItemBar gameItemBar;
     private LogWindow logWindow;
@@ -871,6 +924,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         selectDefaultViewGroup();
 
         baseLayout = findViewById(R.id.base_layout);
+        if (!isSimulated()) trackCutout();
         touchPad = findViewById(R.id.touch_pad);
         gameItemBar = findViewById(R.id.game_item_bar);
         logWindow = findViewById(R.id.log_window);

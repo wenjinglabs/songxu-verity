@@ -59,8 +59,7 @@ class SplashActivity : FCLActivity() {
         sharedPreferences = getSharedPreferences("launcher", MODE_PRIVATE)
         setContentView(ComposeView(this).apply {
             setContent {
-                NexioTheme(isDark = isSystemInDarkTheme()) {
-                    cn.songxu.download.LauncherBarColors(this@SplashActivity)
+                cn.songxu.download.LauncherTheme(this@SplashActivity) {
                     var accepted by remember { mutableStateOf(LegalAgreement.isAccepted(this@SplashActivity)) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }

@@ -28,6 +28,27 @@ public final class VerityMods {
             "941ace08fecf4d2a9405baf4d9194c4f6f648a5256fd01cec4c3334d2f66065410ed2251057b0e3fb0704c43d56f6498abd098efd3cb23cd7ada3a8e6ed912ba")
     };
 
+    // This small Forge client hook is independent of the optional local chat session.
+    public static void installDisplay(android.content.Context context, File root) throws IOException {
+        Path target = root.toPath().resolve("mods/songxu-display.jar");
+        byte[] asset;
+        try (InputStream in = context.getAssets().open("songxu-display.jar")) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n; (n = in.read(buffer)) != -1;) bytes.write(buffer, 0, n);
+            asset = bytes.toByteArray();
+        }
+        if (Files.isRegularFile(target) && Files.size(target) == asset.length &&
+                java.util.Arrays.equals(asset, Files.readAllBytes(target))) return;
+        Path temp = Files.createTempFile(target.getParent(), "display", ".tmp");
+        try {
+            Files.write(temp, asset);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
     public static boolean present(File root) {
         for (Item item : files)
             if (new File(root, "mods/" + item.name()).length() != item.bytes()) return false;

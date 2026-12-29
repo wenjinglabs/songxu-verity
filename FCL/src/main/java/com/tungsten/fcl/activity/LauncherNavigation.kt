@@ -1,0 +1,62 @@
+package com.tungsten.fcl.activity
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.haooz.nexioui.bottombar.BottomBar
+import com.haooz.nexioui.bottombar.BottomBarItem
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.*
+import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
+
+internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
+    Home("首页"), Help("怎么玩"), Settings("设置"),
+    Roles("换个角色", Home), Themes("主题", Settings);
+
+    val tab get() = parent ?: this
+}
+
+private val tabs = PlayPage.entries.filter { it.parent == null }
+
+// Each tab is a root. Only an actual detail screen has a back destination.
+internal class LauncherNavigation {
+    var current by mutableStateOf(PlayPage.Home)
+        private set
+
+    fun restore(name: String?) {
+        current = PlayPage.entries.firstOrNull { it.name == name } ?: PlayPage.Home
+    }
+    fun select(tab: PlayPage) {
+        if (tab.parent == null) current = tab
+    }
+    fun open(detail: PlayPage) {
+        if (detail.parent == current) current = detail
+    }
+    fun back() {
+        current.parent?.let { current = it }
+    }
+}
+
+@Composable
+internal fun LauncherTabs(tab: PlayPage, onTab: (PlayPage) -> Unit) {
+    val items = remember {
+        tabs.map { page ->
+            val icon = when (page) {
+                PlayPage.Home -> NexioIcons.Home
+                PlayPage.Help -> NexioIcons.Help
+                PlayPage.Settings -> NexioIcons.Settings
+                else -> error("Unknown tab")
+            }
+            BottomBarItem(icon, page.title, page.title)
+        }
+    }
+    val latest by rememberUpdatedState(onTab)
+    val backdrop = remember { emptyBackdrop() }
+    // Nexio 0.1.7 also uses the moving capsule to hit-test the next gesture.
+    // Start at the committed slot, even if the user immediately taps back.
+    key(tab) {
+        BottomBar(items=items, selectedIndex=tabs.indexOf(tab),
+            onSelect={ index -> tabs.getOrNull(index)?.let { latest(it) } },
+            tabWidthFraction=1f / items.size, backdrop=backdrop, modifier=Modifier.fillMaxWidth())
+    }
+}

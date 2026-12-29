@@ -11,14 +11,11 @@ import android.net.ConnectivityManager;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
-import java.util.function.IntConsumer;
+import cn.songxu.download.ComponentFiles;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
 
 final class Engine {
-    private static final String URL = "https://dl.ggaag.com/verity/releases/" + EngineInfo.VERSION
-            + "/engine-" + EngineInfo.DIGEST + ".apk";
-
     static File directory(File noBackup) { return new File(noBackup,"engine/"+EngineInfo.VERSION); }
 
     static File apk(Context context) {
@@ -126,7 +123,36 @@ final class Engine {
         return true;
     }
 
-    static synchronized void prepare(Context context, boolean forceFull, IntConsumer progress) throws Exception {
+    private static void assemble(File file, Transfer job) throws Exception {
+        File directory=new File(file.getParentFile(),"components");
+        List<File> pieces=ComponentFiles.fetch(directory,"下载启动组件",Arrays.asList(EngineInfo.PARTS));
+        job.phase("合并启动组件","正在整理画面、声音和触控文件",EngineInfo.BYTES,true);
+        File temp=new File(directory,"joining");
+        Files.deleteIfExists(temp.toPath());
+        try {
+            try (FileOutputStream out=new FileOutputStream(temp)) {
+                if (!temp.setReadOnly()) throw new IOException("Cannot protect module");
+                byte[] buffer=new byte[131072];
+                for (File piece:pieces) {
+                    try (InputStream input=new FileInputStream(piece)) {
+                        for (int n; (n=input.read(buffer))!=-1;) {
+                            out.write(buffer,0,n);
+                            job.advance(n);
+                        }
+                    }
+                }
+                out.getFD().sync();
+            }
+            job.phase("检查启动组件","确认所有组件都已下载完整",0,true);
+            if (!ParallelFile.valid(temp,EngineInfo.BYTES,EngineInfo.DIGEST))
+                throw new IOException("Integrity check failed");
+            Files.move(temp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+            for (File piece:pieces) piece.delete();
+            directory.delete();
+        } finally { temp.delete(); }
+    }
+
+    static synchronized void prepare(Context context, boolean forceFull) throws Exception {
         File file=apk(context);
         Transfer job=Transfer.current();
         Patch patch=forceFull || local(context) ? null : candidate(context);
@@ -137,7 +163,9 @@ final class Engine {
                 if (network==null || network.isActiveNetworkMetered()) throw new FullRequired();
                 job.phase("下载完整启动组件","旧文件无法复用",EngineInfo.BYTES,false);
             }
-            new ParallelFile(file,URL,EngineInfo.BYTES,EngineInfo.DIGEST,progress).download(true);
+            job.phase("检查启动组件","已准备好的组件会直接使用",0,true);
+            if (file.canWrite() || !ParallelFile.valid(file,EngineInfo.BYTES,EngineInfo.DIGEST))
+                assemble(file,job);
         }
         if (job.stopped) throw new Transfer.Stopped();
         job.phase("检查启动组件签名","确认文件来自 Verity",0,true);

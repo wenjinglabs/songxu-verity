@@ -24,6 +24,36 @@ with zipfile.ZipFile(apk) as z:
         else:
             lines.append('        "'+lib+' '+str(len(data))+' '+sha(data)+'",')
 assert len(lines)>10 and (gen/'jni/arm64-v8a/libunpack200.so').is_file()
+# Partition at physical ZIP boundaries, preserving the original APK signature and alignment.
+boundaries={
+    'libEGL_angle.so':'画面显示', 'libSDL2.so':'触控和手柄',
+    'libSimpleFPEWrapper.so':'设备兼容', 'libgl4es_114.so':'场景渲染',
+    'libng_gl4es.so':'图形加速', 'libopenal.so':'声音与着色器',
+    'libterracotta.so':'联机支持', 'libunpack200.so':'手机显卡驱动',
+    'libzink_dri.so':'画面兼容',
+}
+parts=gen/'parts'
+parts.mkdir(parents=True,exist_ok=True)
+cuts=[(0,'启动程序')]
+with zipfile.ZipFile(apk) as z:
+    for entry in sorted(z.infolist(),key=lambda e:e.header_offset):
+        name=entry.filename
+        label=None
+        if name.startswith('lib/arm64-v8a/'):
+            label=boundaries.get(name.split('/')[-1])
+        elif name.startswith('assets/') and cuts[-1][1]=='画面兼容':
+            label='模组支持'
+        elif name=='AndroidManifest.xml':
+            label='界面与资源索引'
+        if label: cuts.append((entry.header_offset,label))
+assert [label for _,label in cuts]==['启动程序',*boundaries.values(),'模组支持','界面与资源索引'], 'APK layout changed'
+raw=apk.read_bytes()
+lines.extend(['    };','    static final String[] PARTS = {'])
+for (start,label),end in zip(cuts,[p for p,_ in cuts[1:]]+[len(raw)]):
+    data=raw[start:end]
+    digest=sha(data)
+    (parts/(digest+'.bin')).write_bytes(data)
+    lines.append('        "%s %d %s",'%(label,len(data),digest))
 lines.extend(['    };','    static final String[] DELTAS = {'])
 patches=make(gen/'deltas','engine',apk,bases)
 for old,row in patches.items():

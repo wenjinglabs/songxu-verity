@@ -19,6 +19,11 @@ public final class ParallelFile {
     private final File target, parts;
     private final IntConsumer progress;
     private boolean trackBytes=true;
+    private java.util.function.LongConsumer grouped;
+    ParallelFile withinGroup(java.util.function.LongConsumer listener) {
+        grouped=listener;
+        return withinGroup();
+    }
     public ParallelFile withinGroup() { trackBytes=false; return this; }
     private final long[] counts;
     private int shown = -1;
@@ -68,6 +73,7 @@ public final class ParallelFile {
         long sum=0;
         for (long v : counts) sum+=v;
         if (trackBytes) task.bytes(sum,size);
+        if (grouped!=null) grouped.accept(sum);
         int percent=(int)Math.min(99,100*sum/size);
         if (percent>shown) { shown=percent; progress.accept(percent); }
     }
@@ -85,7 +91,7 @@ public final class ParallelFile {
         File dst=piece(i);
         if (dst.length()>length) Files.delete(dst.toPath());
         report(i,dst.length());
-        int maxAttempts=task.active && trackBytes ? 6 : 3;
+        int maxAttempts=task.active && (trackBytes || grouped!=null) ? 6 : 3;
         for (int attempt=1; attempt<=maxAttempts; attempt++) {
             check();
             long n=dst.length();

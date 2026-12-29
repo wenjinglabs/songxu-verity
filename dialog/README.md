@@ -11,3 +11,7 @@
 APK 内的 songxu-dialog.jar 只包含本项目 JoinChat 类和描述文件。构建时以已安装的官方模组、Forge 和 Minecraft 的相同版本库作为编译依赖，不要将它们打入 jar。把游戏目录下的 Verity 6.0.0、Forge universal 与 client、srg client、eventbus、fmlcore、fmlloader、javafmllanguage、forgespi、mergetool-api、brigadier、authlib、guava、gson、datafixerupper、slf4j-api 等依赖放到同一临时目录，再运行
 
     bash dialog/forge/build.sh /path/to/dependencies
+
+## 片头宽屏适配
+
+运行 `bash dialog/forge/display.sh /path/to/dependencies` 可单独构建 songxu-display.jar。该模块与聊天开关无关，仅在 Verity 6.0.0 的 IntroVideoScreen 绘制前用黑色填满窗口，让原始片头保持自己的长宽比。它只需要上述依赖中的 Forge universal、javafmllanguage、eventbus 和 1.20.1 SRG client。编译依赖不进入产物。

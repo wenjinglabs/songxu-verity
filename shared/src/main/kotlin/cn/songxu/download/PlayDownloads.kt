@@ -139,6 +139,10 @@ open class PlayDownloads : Service() {
         val detail = when {
             job.paused -> "点这里返回，选择继续下载"
             job.offline && !job.checking -> "联网后自动继续"
+            job.components.isNotEmpty() && total>0 -> {
+                val names=job.components.filter { it.started && !it.ready }.joinToString("、") { it.name }
+                "${job.done.coerceIn(0L,total)*100/total}%  ·  " + names.ifBlank { "正在整理组件" }
+            }
             total <= 0 || (file==null && !job.checking && job.done >= total) -> job.detail.ifBlank { "点这里查看进度" }
             else -> {
                 val done = (file?.done ?: job.done).coerceIn(0,total)

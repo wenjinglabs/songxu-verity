@@ -244,14 +244,7 @@ public class ControlButton extends AppCompatButton implements CustomView {
         setLayoutParams(layoutParams);
 
         // Position
-        post(() -> {
-            int x;
-            int y;
-            x = Math.round((screenWidth - width) * (data.getBaseInfo().getXPosition() / 1000f));
-            y = Math.round((screenHeight - height) * (data.getBaseInfo().getYPosition() / 1000f));
-            setX(x);
-            setY(y);
-        });
+        post(() -> menu.positionControl(this, data.getBaseInfo(), width, height));
 
         // Visibility
         visibilityProperty().unbind();

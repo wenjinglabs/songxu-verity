@@ -1,6 +1,18 @@
 package com.tungsten.fcl.activity
 
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.haooz.nexioui.colorpalette.ColorPalette
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
+import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import cn.songxu.download.*
+import com.haooz.nexioui.arrowpreference.ArrowPreference
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.button.FlatTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,14 +26,84 @@ import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 
-internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
-    Home("Verity"), Roles("换个角色", Home), Settings("Verity 设置", Home), Help("怎么玩", Home)
+@Composable
+private fun BrightnessPicker() {
+    val prefs = LocalAppearance.current
+    SegmentedControl(
+        options=Brightness.entries.map { it.label },
+        selectedIndex=prefs.choice.mode.ordinal,
+        onSelect={ index -> prefs.choose(prefs.choice.copy(mode=Brightness.entries[index])) },
+        backdrop=remember { emptyBackdrop() },
+        modifier=Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+internal fun ThemeSettings() {
+    val prefs = LocalAppearance.current
+    val choice = prefs.choice
+    val colors = NexioTheme.colorScheme
+    val dark = NexioTheme.isDark
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableIntStateOf(choice.custom) }
+    JourneyArt(false)
+    BrightnessPicker()
+    NexioText("主题颜色", style=NexioTheme.textStyles.title3, color=colors.onBackground)
+    Card(Modifier.fillMaxWidth()) {
+        Style.entries.forEach { style ->
+            val swatch = remember(style, dark, choice.custom) {
+                choice.copy(style=style).scheme(dark).primary
+            }
+            BasicComponent(title=style.label, startAction={
+                Image(NexioIcons.Theme, null, Modifier.size(26.dp), colorFilter=ColorFilter.tint(swatch))
+            }, onClick={
+                if (style == Style.Custom) {
+                    draft = prefs.choice.custom
+                    editing = true
+                } else {
+                    prefs.choose(prefs.choice.copy(style=style))
+                }
+            }, endActions={
+                if (choice.style == style) Image(NexioIcons.Ok, "已选择", Modifier.size(24.dp),
+                    colorFilter=ColorFilter.tint(colors.primary))
+            })
+        }
+    }
+    if (editing) OverlayDialog(show=true, title="自选颜色", onDismissRequest={ editing=false }) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            ColorPalette(color=Color(draft), onColorChanged={ draft=it.toArgb() }, modifier=Modifier.fillMaxWidth())
+            val selected = choice.copy(style=Style.Custom, custom=draft)
+            val preview = remember(draft, dark) { selected.scheme(dark) }
+            Button({
+                prefs.choose(selected)
+                editing=false
+            }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary(
+                color=preview.primary, contentColor=preview.onPrimary)) { NexioText("使用这个颜色") }
+            FlatTextButton("取消", { editing=false }, Modifier.fillMaxWidth(), textColor=colors.primary)
+        }
+    }
+    NexioText("首页插画", style=NexioTheme.textStyles.title3, color=colors.onBackground)
+    SegmentedControl(
+        options=Cover.entries.map { it.label }, selectedIndex=choice.cover.ordinal,
+        onSelect={ index -> prefs.choose(prefs.choice.copy(cover=Cover.entries[index])) },
+        backdrop=remember { emptyBackdrop() }, modifier=Modifier.fillMaxWidth()
+    )
+    if (prefs.saveFailed) NexioText("没有保存成功，请腾出手机空间再选一次。", color=colors.error)
+    FlatTextButton("恢复默认主题", { prefs.choose(Appearance()) }, Modifier.fillMaxWidth(), textColor=colors.primary)
 }
 
 @Composable
 internal fun PlaySettings(host: MainActivity) {
     val prefs = remember { host.getSharedPreferences("play_options", 0) }
     val colors = NexioTheme.colorScheme
+    val choice = LocalAppearance.current.choice
+    Card(Modifier.fillMaxWidth()) {
+        ArrowPreference(title="主题", summary=choice.style.label + " · " + choice.mode.label + " · " + choice.cover.label,
+            startAction={ Image(NexioIcons.Theme, null, Modifier.size(26.dp), colorFilter=ColorFilter.tint(colors.primary)) },
+            onClick={ host.navigation.open(PlayPage.Themes) })
+    }
+    BrightnessPicker()
+    NexioText("Verity 对话", style=NexioTheme.textStyles.title3, color=colors.onBackground)
     var chat by remember { mutableStateOf(prefs.getBoolean("local_chat", true)) }
     var called by remember { mutableStateOf(prefs.getBoolean("called", false)) }
     Card(Modifier.fillMaxWidth()) {

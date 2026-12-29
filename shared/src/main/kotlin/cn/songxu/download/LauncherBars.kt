@@ -2,7 +2,6 @@ package cn.songxu.download
 
 import android.app.Activity
 import android.view.WindowManager
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
@@ -20,7 +19,7 @@ fun showLauncherBars(host: Activity) {
 
 @Composable
 fun LauncherBarColors(host: Activity) {
-    val light = !isSystemInDarkTheme()
+    val light = !NexioTheme.isDark
     val background = NexioTheme.colorScheme.background.toArgb()
     SideEffect {
         val window = host.window

@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="GPL-3.0-or-later"
+[[mods]]
+modId="songxudisplay"
+version="1.0.0"
+displayName="Verity 宽屏适配"
+displayTest="IGNORE_ALL_VERSION"
+description="为 Verity 的片头补上黑色背景，保持画面原有比例。"
+[[dependencies.songxudisplay]]
+modId="verity"
+mandatory=true
+versionRange="[6.0.0]"
+ordering="AFTER"
+side="CLIENT"
+[[dependencies.songxudisplay]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="CLIENT"

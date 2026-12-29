@@ -36,8 +36,14 @@ class MenuView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
-    private val screenWidth = getScreenWidth()
-    private val screenHeight = getScreenHeight()
+    private val screenWidth get() = (parent as? View)?.width?.takeIf { it > 0 } ?: getScreenWidth()
+    private val screenHeight get() = (parent as? View)?.height?.takeIf { it > 0 } ?: getScreenHeight()
+    private fun safeX(value: Float, width: Int): Float = gameMenu.controlInsets.let {
+        value.coerceIn(it.left.toFloat(), (screenWidth-it.right-width).coerceAtLeast(it.left).toFloat())
+    }
+    private fun safeY(value: Float, height: Int): Float = gameMenu.controlInsets.let {
+        value.coerceIn(it.top.toFloat(), (screenHeight-it.bottom-height).coerceAtLeast(it.top).toFloat())
+    }
 
     private val defaultWidth = ConvertUtils.dip2px(context, 40f)
     private val defaultHeight = ConvertUtils.dip2px(context, 40f)
@@ -89,8 +95,8 @@ class MenuView @JvmOverloads constructor(
             layoutParams.width = defaultWidth
             layoutParams.height = defaultHeight
             layoutParams = layoutParams
-            x = (screenWidth * gameMenu.menuSetting.menuPositionX).toFloat().coerceIn(0f, (screenWidth-defaultWidth).coerceAtLeast(0).toFloat())
-            y = (screenHeight * gameMenu.menuSetting.menuPositionY).toFloat().coerceIn(0f, (screenHeight-defaultHeight).coerceAtLeast(0).toFloat())
+            x = safeX((screenWidth * gameMenu.menuSetting.menuPositionX).toFloat(), defaultWidth)
+            y = safeY((screenHeight * gameMenu.menuSetting.menuPositionY).toFloat(), defaultHeight)
         }
     }
 
@@ -164,10 +170,8 @@ class MenuView @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 if (!gameMenu.menuSetting.isLockMenuView) {
-                    val targetX = (x + event.x - downX)
-                        .coerceIn(0f, (screenWidth - measuredWidth).toFloat())
-                    val targetY = (y + event.y - downY)
-                        .coerceIn(0f, (screenHeight - measuredHeight).toFloat())
+                    val targetX = safeX(x + event.x - downX, measuredWidth)
+                    val targetY = safeY(y + event.y - downY, measuredHeight)
                     x = targetX
                     y = targetY
                     gameMenu.menuSetting.menuPositionX = (targetX / screenWidth).toDouble()

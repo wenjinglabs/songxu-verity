@@ -58,6 +58,8 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
     }
     val now=tick
     val local=job.checking
+    val parts=job.components
+    val running=parts.filter { it.started && !it.ready }
     val file=job.currentFile()
     val total=file?.total ?: job.total
     val done=(file?.done ?: job.done).coerceIn(0,total.coerceAtLeast(0))
@@ -71,6 +73,7 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
         job.offline && !local -> "等待网络连接"
         retrying -> "网络不稳定，${retry} 秒后重试"
         file!=null -> file.name.substringBefore(" · ")
+        checking && parts.isNotEmpty() -> "正在校验组件"
         checking -> message.ifBlank { "正在检查文件…" }
         else -> job.title
     }
@@ -83,6 +86,12 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
         if (total>0 && !checking) NexioText("${volume(done)} / ${volume(total)}",style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
         if (file!=null) NexioText(file.name.substringAfter(" · "),style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
         if (job.detail.isNotBlank() && !checking && file==null) NexioText(job.detail,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onBackground)
+        if (parts.isNotEmpty()) {
+            val ready=parts.count { it.ready }
+            val names=running.joinToString("、") { it.name }
+            NexioText("已就绪 $ready / ${parts.size} 项" + if(names.isEmpty()) "" else "  ·  $names",
+                style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
+        }
         if (job.fileCount>0) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
         val steps=job.processors
         val current=job.processed
@@ -116,6 +125,31 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
                 FlatTextButton("立即重试",{ job.retryNow() },Modifier.fillMaxWidth(),textColor=NexioTheme.colorScheme.primary)
             if (onStop!=null && (job.paused || job.offline))
                 FlatTextButton("稍后再下",onStop,Modifier.fillMaxWidth(),textColor=NexioTheme.colorScheme.primary)
+        }
+        if (parts.isNotEmpty()) {
+            // Keep controls reachable even when the complete list extends below the fold.
+            for (part in running + (parts - running)) {
+                val bytes=part.bytes.coerceIn(0L,part.size)
+                val ready=part.ready
+                val label=when {
+                    ready -> "已就绪"
+                    !part.started -> "等待中"
+                    bytes==part.size -> "校验中"
+                    job.paused -> "已暂停"
+                    job.offline -> "等待网络"
+                    else -> "${bytes*100/part.size}%"
+                }
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        NexioText(part.name,Modifier.weight(1f),style=NexioTheme.textStyles.body1,
+                            color=NexioTheme.colorScheme.onBackground)
+                        NexioText("${volume(part.size)}  ·  $label",style=NexioTheme.textStyles.body2,
+                            color=if (ready) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                    if (part.started && !ready)
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), if (bytes==part.size) null else bytes.toFloat()/part.size)
+                }
+            }
         }
     }
 }

@@ -277,13 +277,8 @@ public class ControlDirection extends RelativeLayout implements CustomView {
 
         // Position
         post(() -> {
-            int x;
-            int y;
-            x = Math.round((screenWidth - getSize()) * (data.getBaseInfo().getXPosition() / 1000f));
-            y = Math.round((screenHeight - getSize()) * (data.getBaseInfo().getYPosition() / 1000f));
-            if (!displayMode) {
-                setX(x);
-                setY(y);
+            if (!displayMode && menu != null && getData() != null) {
+                menu.positionControl(this, getData().getBaseInfo(), getSize(), getSize());
             }
         });
 
@@ -1038,13 +1033,8 @@ public class ControlDirection extends RelativeLayout implements CustomView {
                     setButtonStyle(b, false);
                 }
             } else {
-                int x;
-                int y;
-                x = Math.round((screenWidth - getSize()) * (getData().getBaseInfo().getXPosition() / 1000f));
-                y = Math.round((screenHeight - getSize()) * (getData().getBaseInfo().getYPosition() / 1000f));
-                if (!displayMode) {
-                    setX(x);
-                    setY(y);
+                if (!displayMode && menu != null && getData() != null) {
+                    menu.positionControl(this, getData().getBaseInfo(), getSize(), getSize());
                 }
                 setButtonPosition(area, 0, 0);
                 setButtonPosition(rocker, (getSize() / 2) - (rockerSize / 2), (getSize() / 2) - (rockerSize / 2));

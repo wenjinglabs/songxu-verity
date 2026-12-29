@@ -33,27 +33,36 @@ internal object VerityRuntime {
         if (missing.isNotEmpty()) {
             downloading()
             try {
-                job.phase("下载游戏运行包", "", 0, false)
-                val pack = cn.songxu.download.RuntimePack.fetch(context) { progress("正在检查运行包…") }
-                job.phase("解压游戏运行包", "接下来会安装画面和运行组件", missing.sumOf { it.bytes() }, true)
-                ZipFile(pack).use { zip ->
-                    for (item in missing) {
-                        val target = root.resolve(item.name())
-                        val partial = File(target.path + ".part")
-                        target.parentFile!!.mkdirs()
-                        val entry = checkNotNull(zip.getEntry(item.name()))
-                        check(entry.size == item.bytes())
-                        zip.getInputStream(entry).use { input -> partial.outputStream().use { Counted(input, job).copyTo(it, 131072) } }
-                        check(ResourcePool.valid(partial, item))
-                        check(partial.renameTo(target))
+                val pending = missing.associateBy { it.name() }.toMutableMap()
+                val packs = cn.songxu.download.RuntimePack.fetch(context, pending.keys)
+                job.phase("解压游戏环境", "正在安装画面和运行组件", missing.sumOf { it.bytes() }, true)
+                for ((index, pack) in packs.withIndex()) {
+                    job.detail = "正在解压第 ${index + 1} / ${packs.size} 个组件"
+                    ZipFile(pack).use { zip ->
+                        for (item in missing) {
+                            val entry = zip.getEntry(item.name()) ?: continue
+                            val target = root.resolve(item.name())
+                            val partial = File(target.path + ".part")
+                            target.parentFile!!.mkdirs()
+                            check(entry.size == item.bytes())
+                            zip.getInputStream(entry).use { input -> partial.outputStream().use { Counted(input, job).copyTo(it, 131072) } }
+                            check(ResourcePool.valid(partial, item))
+                            check(partial.renameTo(target))
+                            pending.remove(item.name())
+                        }
                     }
+                    pack.delete()
                 }
-                pack.delete()
+                check(pending.isEmpty())
             } catch (e: java.util.concurrent.CancellationException) {
                 throw e
             } catch (e: InterruptedException) {
                 throw e
             } catch (e: Exception) {
+                // Keep partial downloads on temporary outages. Only a missing or unusable
+                // remote object should trigger the secondary source.
+                if (e is java.io.IOException && listOf("HTTP 404","HTTP 410","HTTP 200","Integrity check failed")
+                        .none { e.message.orEmpty().contains(it) }) throw e
                 android.util.Log.w("Verity", "Retrying from upstream", e)
                 job.phase("下载缺少的运行文件", "已切换下载线路", missing.sumOf { it.bytes() }, false)
                 ResourcePool.download(root, missing.toTypedArray()) { progress("正在检查运行文件…") }

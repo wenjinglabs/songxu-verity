@@ -7,9 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import com.haooz.nexioui.bottombar.BottomBar
-import com.haooz.nexioui.bottombar.BottomBarItem
-import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_MILLIS
@@ -101,9 +98,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     DisposableEffect(Unit) { onDispose { transfer?.stop() } }
     // If the player switches tabs and the foreground service was unavailable,
     // a paused/offline worker must still notice network restoration.
+    val nav = host.navigation
     val pending = transfer ?: host.launchFiles
-    LaunchedEffect(pending, host.pages.last()) {
-        if (pending != null && host.pages.last() != PlayPage.Home) {
+    LaunchedEffect(pending, nav.current) {
+        if (pending != null && nav.current != PlayPage.Home) {
             val network = host.getSystemService(android.net.ConnectivityManager::class.java)
             while (pending.active) {
                 val caps = network?.getNetworkCapabilities(network.activeNetwork)
@@ -130,9 +128,13 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         ready = installed() && VerityMods.present(repo.getRunDirectory(VERITY_ID))
         loaded = true
     }
-    val current = host.pages.last()
-    NexioTheme(isDark = isSystemInDarkTheme()) {
-        cn.songxu.download.LauncherBarColors(host)
+    val current = nav.current
+    val homeScroll = rememberScrollState()
+    val helpScroll = rememberScrollState()
+    val settingsScroll = rememberScrollState()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var preflightJob by remember { mutableStateOf<Job?>(null) }
+    cn.songxu.download.LauncherTheme(host) {
         val styles = NexioTheme.textStyles
         val colors = NexioTheme.colorScheme
         if (!busy && host.launchNotice == null)
@@ -149,122 +151,135 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         }
         Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding()
             .padding(horizontal=18.dp,vertical=8.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            NavDisplay(
-                backStack = host.pages,
-                onBack = { host.backPage() },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                transitionSpec = { pageFade() },
-                popTransitionSpec = { pageFade() },
-                predictivePopTransitionSpec = { pageFade() },
-                entryProvider = { destination ->
-                    NavEntry(destination) { page ->
-                        // Read inside the retained Nav3 entry so a live theme change updates the visible page.
-                        val colors = NexioTheme.colorScheme
-                        val styles = NexioTheme.textStyles
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                            verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                            if (page != PlayPage.Home) {
-                                Spacer(Modifier.height(12.dp))
-                                NexioText(page.title, style=styles.title1, color=colors.onBackground)
+            key(current.tab) {
+                NavDisplay(
+                    backStack = if (current.parent == null) listOf(current) else listOf(current.tab, current),
+                    onBack = { nav.back() },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    transitionSpec = { pageFade() },
+                    popTransitionSpec = { pageFade() },
+                    predictivePopTransitionSpec = { pageFade() },
+                    entryProvider = { destination ->
+                        NavEntry(destination) { page ->
+                            // Read inside the retained Nav3 entry so a live theme change updates the visible page.
+                            val colors = NexioTheme.colorScheme
+                            val styles = NexioTheme.textStyles
+                            val scroll = when (page) {
+                                PlayPage.Home -> homeScroll
+                                PlayPage.Help -> helpScroll
+                                PlayPage.Settings -> settingsScroll
+                                else -> rememberScrollState()
                             }
-                            when (page) {
-                                PlayPage.Home -> {
-                                    cn.songxu.download.JourneyArt(busy)
-                                    if (busy || status.isNotEmpty() || !loaded) Column(Modifier.fillMaxWidth(),
-                                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                                        val session=transfer ?: host.launchFiles
-                                        if (busy && session!=null) {
-                                            DownloadStatus(session, "正在整理游戏文件…",
-                                                onStop=if (installing) ({ session.stop() }) else null)
-                                        } else if (busy || !loaded) {
-                                            NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "读取角色和游戏文件…" } },style=styles.body1,color=colors.onBackground)
-                                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp),null)
-                                        } else if (status.isNotEmpty()) {
-                                            NexioText(status,color=if(deferred) colors.onSurfaceVariantSummary else colors.error)
+                            Column(Modifier.fillMaxSize().verticalScroll(scroll),
+                                verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                                if (page != PlayPage.Home) {
+                                    Spacer(Modifier.height(12.dp))
+                                    NexioText(page.title, style=styles.title1, color=colors.onBackground)
+                                }
+                                when (page) {
+                                    PlayPage.Home -> {
+                                        cn.songxu.download.JourneyArt(busy)
+                                        if (busy || status.isNotEmpty() || !loaded) Column(Modifier.fillMaxWidth(),
+                                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                                            val session=transfer ?: host.launchFiles
+                                            if (busy && session!=null) {
+                                                DownloadStatus(session, "正在整理游戏文件…",
+                                                    onStop=if (installing) ({ session.stop() }) else null)
+                                            } else if (busy || !loaded) {
+                                                NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "读取角色和游戏文件…" } },style=styles.body1,color=colors.onBackground)
+                                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp),null)
+                                            } else if (status.isNotEmpty()) {
+                                                NexioText(status,color=if(deferred) colors.onSurfaceVariantSummary else colors.error)
+                                            }
+                                        }
+                                        if (!busy && loaded) {
+                                            if (account.isBlank()) {
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
+                                                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                    TextField(value=nickname,onValueChange={nickname=it},label="游戏名字",
+                                                        singleLine=true,maxLength=16,modifier=Modifier.weight(1f))
+                                                    FlatTextButton("换一个", { nickname=PlayerNames.next(nickname) },
+                                                        Modifier, textColor=colors.primary)
+                                                }
+                                                if (!validName) NexioText("请用 3 到 16 个英文字母、数字或下划线。",
+                                                    style=styles.body2,color=colors.error)
+                                            }
+                                            Card(Modifier.fillMaxWidth()) {
+                                                if (account.isNotBlank()) ArrowPreference(title=account,summary="切换角色",
+                                                    startAction={Image(NexioIcons.ContactsCircle,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={nav.open(PlayPage.Roles)})
+                                                if (host.getSharedPreferences("play_options", 0).getBoolean("local_chat",true))
+                                                    BasicComponent(title="林间来信", summary="天黑了，记得带上灯。进了世界，打开聊天，和我说声「你好」吧。")
+                                                else BasicComponent(title="入夜之前",summary="先找些木头做工作台，再搭一间能过夜的小屋。")
+                                            }
+                                            if (!ready) NexioText("首次下载建议用 Wi-Fi，中断后可以接着下。",style=styles.body2,color=colors.onBackground)
+                                            NexioText("游戏含有突然出现的惊吓画面。",style=styles.footnote1,color=colors.onBackground)
                                         }
                                     }
-                                    if (!busy && loaded) {
-                                        if (account.isBlank()) {
-                                            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
-                                                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                                TextField(value=nickname,onValueChange={nickname=it},label="游戏名字",
-                                                    singleLine=true,maxLength=16,modifier=Modifier.weight(1f))
-                                                FlatTextButton("换一个", { nickname=PlayerNames.next(nickname) },
-                                                    Modifier, textColor=colors.primary)
+                                    PlayPage.Roles -> {
+                                        var name by remember { mutableStateOf("") }
+                                        if (Accounts.getAccounts().isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+                                            for (entry in Accounts.getAccounts().toList()) {
+                                                ArrowPreference(title=entry.character,summary=if (entry==Accounts.getSelectedAccount()) "当前角色" else "切换角色",
+                                                    onClick={Accounts.setSelectedAccount(entry); account=entry.character; nav.back()})
                                             }
-                                            if (!validName) NexioText("请用 3 到 16 个英文字母、数字或下划线。",
-                                                style=styles.body2,color=colors.error)
                                         }
+                                        TextField(value=name,onValueChange={name=it},label="新角色名",singleLine=true,maxLength=16,
+                                            modifier=Modifier.fillMaxWidth())
+                                        val valid = name.matches(Regex("[A-Za-z0-9_]{3,16}")) && Accounts.getAccounts().none { it.character.equals(name,true) }
+                                        NexioText("用 3 到 16 个英文字母、数字或下划线，不能重名。",style=styles.body2,color=colors.onBackground)
+                                        Button({
+                                            if (valid) {
+                                                val entry=Accounts.FACTORY_OFFLINE.create(null,name,null,null,null)
+                                                Accounts.addAccount(entry)
+                                                Accounts.setSelectedAccount(entry)
+                                                account=entry.character
+                                                nav.back()
+                                            }
+                                        },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
+                                    }
+                                    PlayPage.Themes -> ThemeSettings()
+                                    PlayPage.Settings -> {
+                                        PlaySettings(host)
+                                        if (!busy) host.updates.ManualCheck()
+                                        else NexioText("准备好游戏后可以检查更新。",style=styles.body2,color=colors.onSurfaceVariantSummary)
+                                    }
+                                    PlayPage.Help -> {
                                         Card(Modifier.fillMaxWidth()) {
-                                            if (account.isNotBlank()) ArrowPreference(title=account,summary="切换角色",
-                                                startAction={Image(NexioIcons.ContactsCircle,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={host.openPage(PlayPage.Roles)})
-                                            if (host.getSharedPreferences("play_options", 0).getBoolean("local_chat",true))
-                                                BasicComponent(title="林间来信", summary="天黑了，记得带上灯。进了世界，打开聊天，和我说声「你好」吧。")
-                                            else BasicComponent(title="入夜之前",summary="先找些木头做工作台，再搭一间能过夜的小屋。")
+                                            BasicComponent(title="第一次玩",summary="点「开始游戏」，等手机转成横屏。选「单人游戏」，再点「创建新的世界」。")
+                                            BasicComponent(title="继续玩",summary="打开「单人游戏」，选上次的世界。")
+                                            BasicComponent(title="移动和转身",summary="按左边的方向键移动，滑动屏幕转身。")
+                                            BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
                                         }
-                                        if (!ready) NexioText("首次下载建议用 Wi-Fi，中断后可以接着下。",style=styles.body2,color=colors.onBackground)
-                                        NexioText("游戏含有突然出现的惊吓画面。",style=styles.footnote1,color=colors.onBackground)
-                                    }
-                                }
-                                PlayPage.Roles -> {
-                                    var name by remember { mutableStateOf("") }
-                                    if (Accounts.getAccounts().isNotEmpty()) Card(Modifier.fillMaxWidth()) {
-                                        for (entry in Accounts.getAccounts().toList()) {
-                                            ArrowPreference(title=entry.character,summary=if (entry==Accounts.getSelectedAccount()) "当前角色" else "切换角色",
-                                                onClick={Accounts.setSelectedAccount(entry); account=entry.character; host.backPage()})
-                                        }
-                                    }
-                                    TextField(value=name,onValueChange={name=it},label="新角色名",singleLine=true,maxLength=16,
-                                        modifier=Modifier.fillMaxWidth())
-                                    val valid = name.matches(Regex("[A-Za-z0-9_]{3,16}")) && Accounts.getAccounts().none { it.character.equals(name,true) }
-                                    NexioText("用 3 到 16 个英文字母、数字或下划线，不能重名。",style=styles.body2,color=colors.onBackground)
-                                    Button({
-                                        if (valid) {
-                                            val entry=Accounts.FACTORY_OFFLINE.create(null,name,null,null,null)
-                                            Accounts.addAccount(entry)
-                                            Accounts.setSelectedAccount(entry)
-                                            account=entry.character
-                                            host.backPage()
-                                        }
-                                    },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
-                                }
-                                PlayPage.Settings -> {
-                                    PlaySettings(host)
-                                    if (!busy) host.updates.ManualCheck()
-                                    else NexioText("准备好游戏后可以检查更新。",style=styles.body2,color=colors.onSurfaceVariantSummary)
-                                }
-                                PlayPage.Help -> {
-                                    Card(Modifier.fillMaxWidth()) {
-                                        BasicComponent(title="第一次玩",summary="点「开始游戏」，等手机转成横屏。选「单人游戏」，再点「创建新的世界」。")
-                                        BasicComponent(title="继续玩",summary="打开「单人游戏」，选上次的世界。")
-                                        BasicComponent(title="移动和转身",summary="按左边的方向键移动，滑动屏幕转身。")
-                                        BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
-                                    }
-                                    FlatTextButton("开源声明", {
-                                        val close = { host.launchNotice = null }
-                                        val text = host.assets.open("NOTICE-verity.txt").bufferedReader().use {
-                                            it.readText().replace("{version}", BuildConfig.VERSION_NAME)
-                                        }
-                                        fun open(path: String) {
-                                            try {
-                                                host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
-                                                    "https://github.com/wenjinglabs/songxu-verity/" + path)))
-                                            } catch (_: android.content.ActivityNotFoundException) {
-                                                host.launchNotice = LaunchNotice("未找到浏览器", "请用浏览器打开 github.com/wenjinglabs/songxu-verity", listOf("返回" to close), close)
+                                        FlatTextButton("开源声明", {
+                                            val close = { host.launchNotice = null }
+                                            val text = host.assets.open("NOTICE-verity.txt").bufferedReader().use {
+                                                it.readText().replace("{version}", BuildConfig.VERSION_NAME)
                                             }
-                                        }
-                                        host.launchNotice = LaunchNotice("开源声明", text,
-                                            listOf("查看本版源码" to { open("tree/v" + BuildConfig.VERSION_NAME) },
-                                                "反馈问题" to { open("issues") }, "返回" to close), close)
-                                    }, Modifier.fillMaxWidth(), textColor=colors.primary)
+                                            fun open(path: String) {
+                                                try {
+                                                    host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                                                        "https://github.com/wenjinglabs/songxu-verity/" + path)))
+                                                } catch (_: android.content.ActivityNotFoundException) {
+                                                    host.launchNotice = LaunchNotice("未找到浏览器", "请用浏览器打开 github.com/wenjinglabs/songxu-verity", listOf("返回" to close), close)
+                                                }
+                                            }
+                                            host.launchNotice = LaunchNotice("开源声明", text,
+                                                listOf("查看本版源码" to { open("tree/v" + BuildConfig.VERSION_NAME) },
+                                                    "反馈问题" to { open("issues") }, "返回" to close), close)
+                                        }, Modifier.fillMaxWidth(), textColor=colors.primary)
+                                    }
                                 }
                             }
                         }
                     }
+                )
+            }
+            if (current == PlayPage.Themes) {
+                Button({ nav.back() }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) {
+                    NexioText("完成")
                 }
-            )
-            if (current == PlayPage.Roles) {
-                Button({ host.backPage() },Modifier.fillMaxWidth()) { NexioText("返回首页") }
+            } else if (current == PlayPage.Roles) {
+                Button({ nav.back() },Modifier.fillMaxWidth()) { NexioText("返回首页") }
             } else if (current == PlayPage.Home && host.verityLaunch.isNotEmpty()) {
                 Button({host.cancelLaunch?.invoke()},Modifier.fillMaxWidth()) { NexioText("取消启动") }
             } else if (current == PlayPage.Home && preflight) {
@@ -282,10 +297,14 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         account=entry.character
                     }
                     preflight=true
-                    scope.launch {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        preflightJob = coroutineContext.job
                         try {
-                            if (!host.updates.beforePlay()) return@launch
-                        } finally { preflight=false }
+                            if (!host.updates.beforePlay() || nav.current != PlayPage.Home) return@launch
+                        } finally {
+                            preflightJob = null
+                            preflight = false
+                        }
                         deferred=false
                         installing=true
                         status="正在读取游戏文件…"
@@ -318,6 +337,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             withContext(Dispatchers.IO) {
                                 VerityMods.prepare(root) {}
                                 if (mods.stopped) throw Transfer.Stopped()
+                                VerityMods.installDisplay(host, root)
                                 PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all, host.resources.displayMetrics.widthPixels)
                             }
                             ready=true
@@ -326,7 +346,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             status="游戏已准备好"
                             host.fileDownloads.end("游戏已准备好")
                             host.fileDownloads.resumeWhenVisible()
-                            if (host.pages.size > 1) host.backPage()
+                            if (nav.current != PlayPage.Home) {
+                                status = ""
+                                return@launch
+                            }
                             status="正在准备对话…"
                             val enabled=withContext(Dispatchers.IO) {
                                 try {
@@ -336,6 +359,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                     runCatching { ChatSession.skip(root) }
                                     false
                                 }
+                            }
+                            if (nav.current != PlayPage.Home) {
+                                status = ""
+                                return@launch
                             }
                             if (enabled) {
                                 status=""
@@ -371,23 +398,15 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     }
                 }
             }
-            val tabs = listOf(PlayPage.Home, PlayPage.Help, PlayPage.Settings)
-            val home = if (busy) "进度" else "首页"
-            BottomBar(
-                items=listOf(BottomBarItem(NexioIcons.Home,home,home),
-                    BottomBarItem(NexioIcons.Help,"怎么玩","怎么玩"),
-                    BottomBarItem(NexioIcons.Settings,"设置","设置")),
-                selectedIndex=tabs.indexOf(current).coerceAtLeast(0),
-                onSelect={ index ->
-                    val target = tabs[index]
-                    if (!preflight && current != target) {
-                        if (host.pages.size > 1) host.backPage()
-                        if (target != PlayPage.Home) host.openPage(target)
-                    }
-                },
-                backdrop=remember { emptyBackdrop() },
-                modifier=Modifier.fillMaxWidth()
-            )
+            LauncherTabs(current.tab) { target ->
+                focus.clearFocus(force=true)
+                if (nav.current != target) {
+                    if (preflight) preflightJob?.cancel()
+                    nav.select(target)
+                } else if (target == PlayPage.Home) {
+                    scope.launch { homeScroll.scrollTo(0) }
+                }
+            }
         }
     }
 }

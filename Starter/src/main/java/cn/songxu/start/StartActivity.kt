@@ -49,9 +49,7 @@ class StartActivity: ComponentActivity() {
         val prefs = getSharedPreferences("launcher", MODE_PRIVATE)
         setContentView(ComposeView(this).apply {
             setContent {
-                val dark = isSystemInDarkTheme()
-                NexioTheme(isDark = dark) {
-                    cn.songxu.download.LauncherBarColors(host)
+                cn.songxu.download.LauncherTheme(host) {
                     var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 5) }
                     var forceFull by remember { mutableStateOf(false) }
                     var attempt by remember { mutableIntStateOf(0) }
@@ -106,7 +104,7 @@ class StartActivity: ComponentActivity() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         check(prefs.edit().putInt("legal_agreement_version",5).commit())
-                                        Engine.prepare(host, forceFull) {}
+                                        Engine.prepare(host, forceFull)
                                     }
                                     // Android blocks opening another screen behind an unrelated app.
                                     // Use that time to fetch the same runtime archive the next screen consumes.
@@ -116,7 +114,7 @@ class StartActivity: ComponentActivity() {
                                         task = pack
                                         try {
                                             withContext(Dispatchers.IO) {
-                                                cn.songxu.download.RuntimePack.fetch(host) {}
+                                                cn.songxu.download.RuntimePack.fetch(host)
                                                 pack.phase("打开游戏运行包","准备解压",0,true)
                                             }
                                         } catch (e: java.io.IOException) {
@@ -135,7 +133,7 @@ class StartActivity: ComponentActivity() {
                                 } catch (e: Engine.FullRequired) {
                                     downloads.end()
                                     forceFull=true
-                                    error="旧版文件无法复用。需要下载完整启动组件，约 $totalMB MB，建议连接 Wi-Fi。"
+                                    error="旧版文件无法复用。需要分项下载启动组件，约 $totalMB MB，建议连接 Wi-Fi。"
                                 } catch (e: Transfer.Stopped) {
                                     finish()
                                 } catch (e: CancellationException) {
@@ -162,8 +160,8 @@ class StartActivity: ComponentActivity() {
                                 }
                             } else {
                                 NexioText(error,style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
-                                Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText(if (forceFull) "下载完整启动组件" else "继续下载") }
-                                if (smaller && !forceFull) FlatTextButton("改下完整启动组件（约 $totalMB MB）",{
+                                Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText(if (forceFull) "分项下载启动组件" else "继续下载") }
+                                if (smaller && !forceFull) FlatTextButton("改为分项下载（约 $totalMB MB）",{
                                     forceFull=true; error=""; attempt++
                                 },Modifier.fillMaxWidth(),textColor=NexioTheme.colorScheme.primary)
                             }
