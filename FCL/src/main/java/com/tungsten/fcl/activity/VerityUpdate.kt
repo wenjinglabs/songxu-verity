@@ -6,6 +6,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.tungsten.fcl.BuildConfig
 import org.json.JSONObject
+import cn.songxu.download.BinaryDelta
+import cn.songxu.download.ParallelFile
+import java.io.IOException
 import java.io.File
 import java.net.URL
 import java.util.concurrent.CancellationException
@@ -14,7 +17,10 @@ import javax.net.ssl.HttpsURLConnection
 private const val ORIGIN = "https://dl.ggaag.com/verity"
 private const val MAX_MANIFEST = 16384
 
-internal data class VerityRelease(val code: Int, val version: String, val item: ResourcePool.Item) {
+internal data class AppPatch(val fromHash: String, val fromBytes: Long, val item: ResourcePool.Item)
+
+internal data class VerityRelease(val code: Int, val version: String, val item: ResourcePool.Item,
+                                  val patch: AppPatch? = null) {
     val sizeMB get() = (item.bytes() + 999_999) / 1_000_000
 
     companion object {
@@ -34,7 +40,20 @@ internal data class VerityRelease(val code: Int, val version: String, val item: 
             val filename = "Verity-$version.apk"
             val url = "$ORIGIN/releases/$version/$filename"
             require(json.getString("url") == url)
-            return VerityRelease(code.toInt(), version, ResourcePool.Item(filename, size, url, hash))
+            // Older manifests and unsupported bases continue to use the full signed installer.
+            val delta = json.optJSONObject("starterDeltas")?.optJSONObject(BuildConfig.VERSION_NAME)
+            val patch = delta?.let {
+                val bytes = it.optLong("size",0)
+                val digest = it.optString("sha256")
+                val from = it.optString("baseSha256")
+                val length = it.optLong("baseSize",0)
+                val hex = Regex("[a-f0-9]{64}")
+                if (bytes !in 1 until size || length !in 1..300_000_000L ||
+                    !digest.matches(hex) || !from.matches(hex)) return@let null
+                val name = "Verity-$digest.vdp"
+                AppPatch(from,length,ResourcePool.Item(name,bytes,"$ORIGIN/releases/$version/$name",digest))
+            }
+            return VerityRelease(code.toInt(), version, ResourcePool.Item(filename, size, url, hash), patch)
         }
     }
 }
@@ -82,25 +101,55 @@ internal object VerityUpdate {
     // Restrict cleanup to APKs owned by this updater, never game files or other caches.
     fun clean(context: Context, keep: VerityRelease?) {
         val name = keep?.item?.name()
+        val delta = keep?.patch?.item?.name()
         dir(context).listFiles()?.forEach {
             if (it.isFile && it.name.startsWith("Verity-") &&
-                (it.name.endsWith(".apk") || it.name.endsWith(".apk.part")) &&
-                it.name != name && it.name != "$name.part") it.delete()
+                (it.name.endsWith(".apk") || it.name.endsWith(".apk.part") ||
+                 it.name.endsWith(".vdp") || it.name.endsWith(".vdp.part")) &&
+                it.name != name && it.name != "$name.part" && it.name != delta && it.name != "$delta.part") it.delete()
         }
     }
 
-    fun prepare(context: Context, release: VerityRelease, wifiOnly: Boolean, progress: (Int) -> Unit) {
+    @Synchronized
+    fun prepare(context: Context, release: VerityRelease, wifiOnly: Boolean, progress: (String,Int) -> Unit) {
         val file = apk(context, release)
-        if (wifiOnly && !wifi(context)) {
-            if (!file.exists()) throw CancellationException()
-            verify(context, release)
+        if (ResourcePool.valid(file, release.item)) {
+            verify(context,release)
             return
         }
-        ResourcePool.downloadApk(dir(context), release.item) { text ->
-            if (wifiOnly && !wifi(context)) throw CancellationException()
-            progress(text.substringBefore('%').toInt())
+        fun checkNetwork() {
+            if (Thread.currentThread().isInterrupted || (wifiOnly && !wifi(context))) throw CancellationException()
         }
-        verify(context, release)
+        fun fetch(item: ResourcePool.Item, label: String) {
+            checkNetwork()
+            progress(label,0)
+            ResourcePool.downloadApk(dir(context),item) { text ->
+                checkNetwork()
+                progress(label,text.substringBefore('%').toInt())
+            }
+        }
+        val base = File(context.applicationInfo.sourceDir)
+        val delta = release.patch
+        if (delta != null && ParallelFile.valid(base,delta.fromBytes,delta.fromHash)) {
+            val patch = File(dir(context),delta.item.name())
+            try {
+                fetch(delta.item,"下载变化的部分")
+                var written = 0L
+                BinaryDelta.apply(base,patch,file,release.item.bytes(),release.item.hash(),true) { count ->
+                    written += count
+                    progress("合并安装包",(100*written/release.item.bytes()).toInt())
+                }
+                patch.delete()
+                verify(context,release)
+                return
+            } catch (e: IOException) {
+                if (Thread.currentThread().isInterrupted || e.message?.contains("ENOSPC")==true) throw e
+                patch.delete()
+                // Fall back to the normal update path. Do not relax the Wi-Fi or signing checks.
+            }
+        }
+        fetch(release.item,"下载更新")
+        verify(context,release)
     }
 
     @Suppress("DEPRECATION")

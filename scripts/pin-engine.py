@@ -1,7 +1,8 @@
 """Generate build-only metadata. No remote manifests are allowed to select the code we run."""
 import hashlib, re, sys, zipfile
 from pathlib import Path
-apk, gen=map(Path,sys.argv[1:])
+from verity_delta import make
+apk, gen, *bases=map(Path,sys.argv[1:])
 def sha(data): return hashlib.sha256(data).hexdigest()
 version=re.fullmatch('FCL-preview-([0-9.]+)-arm64-v8a.apk',apk.name)[1]
 lines=['package cn.songxu.start;', 'final class EngineInfo {',
@@ -23,6 +24,10 @@ with zipfile.ZipFile(apk) as z:
         else:
             lines.append('        "'+lib+' '+str(len(data))+' '+sha(data)+'",')
 assert len(lines)>10 and (gen/'jni/arm64-v8a/libunpack200.so').is_file()
+lines.extend(['    };','    static final String[] DELTAS = {'])
+patches=make(gen/'deltas','engine',apk,bases)
+for old,row in patches.items():
+    lines.append('        "%s %d %s %d %s",'%(old,row['baseSize'],row['baseSha256'],row['size'],row['sha256']))
 dest=gen/'java/cn/songxu/start/EngineInfo.java'
 dest.parent.mkdir(parents=True,exist_ok=True)
 dest.write_text('\n'.join(lines+['    };','}','']))

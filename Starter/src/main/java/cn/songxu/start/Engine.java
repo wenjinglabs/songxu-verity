@@ -5,6 +5,9 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import cn.songxu.download.ParallelFile;
+import cn.songxu.download.BinaryDelta;
+import cn.songxu.download.Transfer;
+import android.net.ConnectivityManager;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -58,12 +61,100 @@ final class Engine {
             if (!validLib(nativeDir,row.split(" "))) throw new IOException("Engine library mismatch");
     }
 
-    static synchronized void prepare(Context context, IntConsumer progress) throws Exception {
+    static final class FullRequired extends IOException {}
+
+    // The signed starter pins the exact old APK, patch and reconstructed APK hashes.
+    // Android 10 keeps the last engine in the installer cache instead of a versioned directory.
+    private static final class Patch {
+        final File base;
+        final long baseBytes, bytes;
+        final String baseHash, hash;
+        Patch(Context context, String row) {
+            String[] parts=row.split(" ");
+            base=Build.VERSION.SDK_INT < 30 ? apk(context) :
+                    new File(context.getNoBackupFilesDir(),"engine/"+parts[0]+"/engine.apk");
+            baseBytes=Long.parseLong(parts[1]);
+            baseHash=parts[2];
+            bytes=Long.parseLong(parts[3]);
+            hash=parts[4];
+        }
+    }
+
+    private static Patch candidate(Context context) {
+        for (String row : EngineInfo.DELTAS) {
+            Patch patch=new Patch(context,row);
+            if (patch.base.isFile() && patch.base.length()==patch.baseBytes && patch.bytes<EngineInfo.BYTES &&
+                    !Files.isSymbolicLink(patch.base.toPath()) && !Files.isSymbolicLink(patch.base.getParentFile().toPath()))
+                return patch;
+        }
+        return null;
+    }
+
+    static long updateBytes(Context context) {
+        Patch patch=candidate(context);
+        return patch==null ? EngineInfo.BYTES : patch.bytes;
+    }
+
+    private static boolean merge(File target, Patch patch, Transfer job) throws Exception {
+        job.phase("检查旧版本","查找可以继续使用的文件",0,true);
+        if (!ParallelFile.valid(patch.base,patch.baseBytes,patch.baseHash)) return false;
+        String name="engine-"+patch.hash+".vdp";
+        File delta=new File(target.getParentFile(),name);
+        job.phase("下载变化的部分","",patch.bytes,false);
+        try {
+            new ParallelFile(delta,"https://dl.ggaag.com/verity/releases/"+EngineInfo.VERSION+"/"+name,
+                    patch.bytes,patch.hash,ignored -> {}).download(false);
+        } catch (IOException failed) {
+            // Keep resumable pieces on transient network failures. Only unusable patches
+            // should switch a small transfer to a full download without a manual retry.
+            String reason=String.valueOf(failed.getMessage());
+            if (reason.contains("HTTP 404") || reason.contains("HTTP 410") ||
+                    reason.contains("Integrity check failed") || reason.contains("Range mismatch, HTTP 200"))
+                return false;
+            throw failed;
+        }
+        job.phase("合并更新","正在复用本机文件，不消耗流量",EngineInfo.BYTES,true);
+        try {
+            BinaryDelta.apply(patch.base,delta,target,EngineInfo.BYTES,EngineInfo.DIGEST,true,job::advance);
+        } catch (IOException failure) {
+            if (job.stopped || Thread.currentThread().isInterrupted() ||
+                    String.valueOf(failure.getMessage()).contains("ENOSPC")) throw failure;
+            delta.delete();
+            return false;
+        }
+        delta.delete();
+        return true;
+    }
+
+    static synchronized void prepare(Context context, boolean forceFull, IntConsumer progress) throws Exception {
         File file=apk(context);
-        new ParallelFile(file,URL,EngineInfo.BYTES,EngineInfo.DIGEST,progress).download(true);
-        cn.songxu.download.Transfer job=cn.songxu.download.Transfer.current();
+        Transfer job=Transfer.current();
+        Patch patch=forceFull || local(context) ? null : candidate(context);
+        if (patch==null || !merge(file,patch,job)) {
+            if (patch!=null) {
+                if (job.stopped || Thread.currentThread().isInterrupted()) throw new Transfer.Stopped();
+                ConnectivityManager network=context.getSystemService(ConnectivityManager.class);
+                if (network==null || network.isActiveNetworkMetered()) throw new FullRequired();
+                job.phase("下载完整启动组件","旧文件无法复用",EngineInfo.BYTES,false);
+            }
+            new ParallelFile(file,URL,EngineInfo.BYTES,EngineInfo.DIGEST,progress).download(true);
+        }
+        if (job.stopped) throw new Transfer.Stopped();
         job.phase("检查启动组件签名","确认文件来自 Verity",0,true);
         checkSigner(context,file);
+        // Remove abandoned patch pieces only after either update path has a verified target.
+        for (String row : EngineInfo.DELTAS) {
+            String hash=row.split(" ")[4];
+            File delta=new File(file.getParentFile(),"engine-"+hash+".vdp");
+            delta.delete();
+            File parts=new File(delta.getPath()+"."+hash.substring(0,16)+".parts");
+            if (parts.isDirectory() && !Files.isSymbolicLink(parts.toPath())) {
+                File[] chunks=parts.listFiles();
+                if (chunks!=null) for (File chunk : chunks)
+                    if (chunk.getName().matches("[0-9]+[.]part|assembling")) chunk.delete();
+                parts.delete();
+            }
+        }
         if (Build.VERSION.SDK_INT < 30) return;
         File nativeDir=new File(file.getParentFile(),"lib");
         Files.createDirectories(nativeDir.toPath());

@@ -41,6 +41,10 @@ class StartActivity: ComponentActivity() {
         cn.songxu.download.showLauncherBars(this)
         val host = this
         val totalMB = (EngineInfo.BYTES + 999999) / 1000000
+        val updateBytes = Engine.updateBytes(host)
+        val smaller = updateBytes < EngineInfo.BYTES
+        val size = if (updateBytes < 1000000) "${(updateBytes+999)/1000} KB"
+            else java.lang.String.format(java.util.Locale.ROOT,"%.1f MB",updateBytes / 1000000.0)
         val arm64 = "arm64-v8a" in Build.SUPPORTED_ABIS
         val prefs = getSharedPreferences("launcher", MODE_PRIVATE)
         setContentView(ComposeView(this).apply {
@@ -49,6 +53,7 @@ class StartActivity: ComponentActivity() {
                 NexioTheme(isDark = dark) {
                     cn.songxu.download.LauncherBarColors(host)
                     var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 5) }
+                    var forceFull by remember { mutableStateOf(false) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
                     var task by remember { mutableStateOf<Transfer?>(null) }
@@ -88,7 +93,8 @@ class StartActivity: ComponentActivity() {
                             }
                         } else if (!canStart) {
                             NexioText("要使用当前网络下载吗？", style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
-                            NexioText("启动组件约 ${totalMB} MB，之后还要准备游戏文件。建议连接 Wi-Fi。", style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
+                            NexioText(if (smaller) "可以沿用旧版文件，这次只需下载约 $size 的启动组件更新。"
+                                else "启动组件约 $size，之后还要准备游戏文件。建议连接 Wi-Fi。", style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                             Button({ canStart=true }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
                             Button({ finish() }, Modifier.fillMaxWidth()) { NexioText("稍后再玩") }
                         } else {
@@ -100,7 +106,7 @@ class StartActivity: ComponentActivity() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         check(prefs.edit().putInt("legal_agreement_version",5).commit())
-                                        Engine.prepare(host) {}
+                                        Engine.prepare(host, forceFull) {}
                                     }
                                     // Android blocks opening another screen behind an unrelated app.
                                     // Use that time to fetch the same runtime archive the next screen consumes.
@@ -126,6 +132,10 @@ class StartActivity: ComponentActivity() {
                                         startActivity(Intent().setClassName(host,"com.tungsten.fcl.activity.SplashActivity"))
                                         finish()
                                     }
+                                } catch (e: Engine.FullRequired) {
+                                    downloads.end()
+                                    forceFull=true
+                                    error="旧版文件无法复用。需要下载完整启动组件，约 $totalMB MB，建议连接 Wi-Fi。"
                                 } catch (e: Transfer.Stopped) {
                                     finish()
                                 } catch (e: CancellationException) {
@@ -152,7 +162,10 @@ class StartActivity: ComponentActivity() {
                                 }
                             } else {
                                 NexioText(error,style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
-                                Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
+                                Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText(if (forceFull) "下载完整启动组件" else "继续下载") }
+                                if (smaller && !forceFull) FlatTextButton("改下完整启动组件（约 $totalMB MB）",{
+                                    forceFull=true; error=""; attempt++
+                                },Modifier.fillMaxWidth(),textColor=NexioTheme.colorScheme.primary)
                             }
                         }
                     }

@@ -1,4 +1,4 @@
-# 嵩序 Verity · Android 0.4.5 轻量测试版
+# 嵩序 Verity · Android 0.4.6 轻量测试版
 
 基于 [FCL](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，保留上游 GPL 许可和版权说明。协议、运行库、首页、角色、底部导航、设置与启动检查使用 [NexioUI 0.1.7](https://github.com/HaoZai000/NexioUI)。首页和设置等页面由 AndroidX Navigation 3 管理，转场采用 Nexio 的缓动曲线，颜色跟随系统深浅模式。桌面图标保留应用标识，游戏内触控和崩溃诊断沿用 FCL。非官方发行。
 
@@ -19,6 +19,10 @@ Android 10 及以上 ARM64 设备。安装后阅读协议，等待启动组件�
 ## 软件更新
 
 从 0.3.0 或更早版本升级，请直接覆盖安装，保留角色和存档。0.3.1 起在打开首页时检查新版，0.4.4 起点「开始游戏」时也会检查。选择「下次再说」后，半小时内不会再次自动提示。连接不计流量的 Wi-Fi 时自动准备更新，其他网络会先询问。点击「安装更新」后按手机提示操作。也可以在设置底部点「检查更新」。检查失败可继续玩游戏。
+
+0.4.0 到 0.4.5 的用户第一次升级仍然会下载完整轻量安装包。请直接覆盖安装，不要卸载。安装 0.4.6 后，手机会优先复用旧版启动组件，只下载变化的部分。从 0.4.5 升级时，启动组件更新约 3.47 MB。首次安装或旧文件无法复用时需要完整组件，约 34.25 MB。用流量下载时，如果合并失败需要改下完整组件，会再次询问。网络中断可以继续，也可手动选择完整包。
+
+0.4.6 起，应用本身也能识别后续版本提供的增量安装包。合并后仍会核对完整安装包的大小、摘要、版本和应用签名，安装必须由用户确认。
 
 下载清单位于 https://dl.ggaag.com/verity/latest.json 。主程序仅接受指定版本目录的 ARM64 安装包。安装前会核对大小、SHA-256、应用标识、版本和签名。发布使用原测试版的本机证书，关闭调试功能。自建签名不同，无法覆盖其他签名的版本。
 
@@ -47,6 +51,18 @@ Android 11 及以上通过系统提供的应用组件工厂和资源加载接口
 使用 JDK 21 运行构建工具，保留 Java 17 编译目标。需 Android SDK 36 和 37.2、NDK 27.0.12077973、CMake 3.22.1。源码压缩包先按 BUILD.md 恢复未修改的上游预编译依赖。配置 ANDROID_HOME 后在项目根目录运行以下命令。
 
     bash gradlew :Starter:assembleRelease -Darch=arm64 --max-workers=3
+
+### 生成增量包
+
+准备以前发给用户的已签名启动组件，按 engine-0.4.5.apk 这样的格式命名，放在项目外的目录。传入目录后，构建会生成增量包并将适用的旧版本与校验值写入轻量安装包。未传目录时保留全量安装流程。
+
+    bash gradlew :Starter:assembleRelease -Darch=arm64 -PverityDeltaBases=../bases --max-workers=3
+
+从 Starter/build/generated/engine/deltas/engine.json 读取本次生成的清单。将其中列出的 engine-<sha256>.vdp 与完整组件一起放入对应 releases/<版本>/ 目录。轻量安装包签名后也可以生成增量包。以下命令以 0.4.5 为旧版本。
+
+    python3 -B scripts/verity_delta.py ../updates Verity-0.4.6.apk Verity-0.4.5.apk
+
+将生成的 Verity-<sha256>.vdp 放在完整轻量包同一发布目录，核对 Verity-0.4.6-deltas.json 的 targetSha256 与完整包一致，将 starterDeltas 字段并入最新版本清单。0.4.5 客户端会忽略这个新字段。先核对各增量包能还原出完全相同的签名文件，再更新清单。应用不从增量包读取路径，也不执行其中的内容。
 
 独立测试会联网下载约 260 MB，检查损坏修复、离线复用和存档保留。
 

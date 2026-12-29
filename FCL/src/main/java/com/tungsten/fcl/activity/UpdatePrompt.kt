@@ -28,6 +28,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
     private enum class Stage { IDLE, CHECKING, CURRENT, OFFER, GETTING, READY, PERMISSION, VERIFYING, ERROR }
     private var stage by mutableStateOf(Stage.IDLE)
     private var release by mutableStateOf<VerityRelease?>(null)
+    private var transferLabel by mutableStateOf("下载更新")
     private var percent by mutableIntStateOf(0)
     private var error by mutableStateOf("")
     private var work: Job? = null
@@ -110,12 +111,13 @@ internal class UpdatePrompt(private val host: MainActivity) {
 
     private fun download(next: VerityRelease, auto: Boolean) {
         stage = Stage.GETTING
+        transferLabel = "检查本机版本"
         percent = 0
         val wifiOnly = auto
         work = host.lifecycleScope.launch {
             try {
                 runInterruptible(Dispatchers.IO) {
-                    VerityUpdate.prepare(host, next, wifiOnly) { percent = it }
+                    VerityUpdate.prepare(host, next, wifiOnly) { label, value -> transferLabel = label; percent = value }
                 }
                 stage = Stage.READY
             } catch (e: CancellationException) {
@@ -186,7 +188,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
             Stage.CHECKING -> "正在检查新版本…"
             Stage.CURRENT -> "已经是最新版本了。"
             Stage.OFFER -> "发现新版本，约 ${next?.sizeMB} MB。现在下载可能会用手机流量。"
-            Stage.GETTING -> "正在下载更新 $percent%"
+            Stage.GETTING -> "正在$transferLabel $percent%"
             Stage.READY -> "新版本已准备好。更新会保留你的角色和存档。"
             Stage.PERMISSION -> "请在下一页允许 Verity 安装应用，打开后返回这里继续。"
             Stage.VERIFYING -> "正在检查安装包…"

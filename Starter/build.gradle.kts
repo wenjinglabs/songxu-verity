@@ -5,14 +5,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseName = "0.4.5"
+val releaseName = "0.4.6"
 val pins = layout.buildDirectory.dir("generated/engine")
 val core = rootProject.file("FCL/build/outputs/apk/preview/FCL-preview-$releaseName-arm64-v8a.apk")
+// Previous signed engines are release inputs, never packaged in the starter.
+val oldEngines = providers.gradleProperty("verityDeltaBases").orNull?.let { path ->
+    rootProject.fileTree(path) { include("engine-*.apk") }.files.sortedBy { it.name }
+}.orEmpty()
 val pinEngine = tasks.register<Exec>("pinEngine") {
     dependsOn(":FCL:assemblePreview")
-    inputs.files(core, rootProject.file("scripts/pin-engine.py"))
+    inputs.files(core, rootProject.file("scripts/pin-engine.py"), rootProject.file("scripts/verity_delta.py"))
+    inputs.files(oldEngines)
     outputs.dir(pins)
-    commandLine("python3", rootProject.file("scripts/pin-engine.py"), core, pins.get().asFile)
+    commandLine("python3", "-B", rootProject.file("scripts/pin-engine.py"), core, pins.get().asFile, *oldEngines.toTypedArray())
 }
 tasks.named("preBuild") { dependsOn(pinEngine) }
 
@@ -24,7 +29,7 @@ android {
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 34
-        versionCode = 1369
+        versionCode = 1370
         versionName = releaseName
     }
     buildTypes {

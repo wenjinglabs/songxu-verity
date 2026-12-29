@@ -25,7 +25,7 @@ public final class ResourcePool {
     private synchronized void update(Item item, long bytes) {
         counts.put(item.name, bytes);
         long done=counts.values().stream().mapToLong(Long::longValue).sum();
-        if (!item.name.endsWith(".apk")) task.bytes(done,total);
+        if (!item.name.endsWith(".apk") && !item.name.endsWith(".vdp")) task.bytes(done,total);
         int percent=(int)(done*100/total);
         if(percent!=previous) {
             previous=percent;
