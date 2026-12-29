@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.button.*
@@ -42,7 +44,17 @@ class StartActivity: ComponentActivity() {
         val prefs = getSharedPreferences("launcher", MODE_PRIVATE)
         setContentView(ComposeView(this).apply {
             setContent {
-                NexioTheme(isDark = isSystemInDarkTheme()) {
+                val dark = isSystemInDarkTheme()
+                NexioTheme(isDark = dark) {
+                    val background = NexioTheme.colorScheme.background.toArgb()
+                    SideEffect {
+                        window.statusBarColor = background
+                        window.navigationBarColor = background
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = !dark
+                            isAppearanceLightNavigationBars = !dark
+                        }
+                    }
                     var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 5) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
@@ -54,9 +66,9 @@ class StartActivity: ComponentActivity() {
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
                         .safeDrawingPadding().padding(22.dp), verticalArrangement=Arrangement.spacedBy(18.dp)) {
                         Spacer(Modifier.height(16.dp))
-                        NexioText("Verity", style=NexioTheme.textStyles.title1)
+                        NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!arm64) {
-                            NexioText("这台设备暂不支持 Verity，请换用 64 位 ARM 安卓手机。")
+                            NexioText("这台设备暂不支持 Verity，请换用 64 位 ARM 安卓手机。", color=NexioTheme.colorScheme.onBackground)
                         } else if (!accepted) {
                             var policy by remember { mutableStateOf(false) }
                             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -65,7 +77,7 @@ class StartActivity: ComponentActivity() {
                                         colors=if (policy==(index==1)) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()) { NexioText(title) }
                                 }
                             }
-                            NexioText("第一次玩需要联网，存档会保存在这台手机上。", style=NexioTheme.textStyles.body2)
+                            NexioText("第一次玩需要联网，存档会保存在这台手机上。", style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                             key(policy) {
                                 val doc = if(policy) "privacy.txt" else "eula.txt"
                                 val text = remember { runCatching {
@@ -73,7 +85,7 @@ class StartActivity: ComponentActivity() {
                                         it.readText().replace("{version}", EngineInfo.VERSION)
                                     }
                                 }.getOrNull() }
-                                NexioText(text ?: "协议读取失败", Modifier.weight(1f).verticalScroll(rememberScrollState()), style=NexioTheme.textStyles.body2)
+                                NexioText(text ?: "协议读取失败", Modifier.weight(1f).verticalScroll(rememberScrollState()), style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Button({ finish() }, Modifier.weight(1f)) { NexioText("退出") }
                                     if (text != null) Button({ prefs.edit().putInt("legal_agreement_version",5).apply(); accepted=true },
@@ -82,8 +94,8 @@ class StartActivity: ComponentActivity() {
                             }
                         } else if (!canStart) {
                             Spacer(Modifier.weight(1f))
-                            NexioText("要使用当前网络下载吗？", style=NexioTheme.textStyles.title3)
-                            NexioText("启动组件约 ${totalMB} MB，之后还要准备游戏文件。建议连接 Wi-Fi。", style=NexioTheme.textStyles.body2)
+                            NexioText("要使用当前网络下载吗？", style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
+                            NexioText("启动组件约 ${totalMB} MB，之后还要准备游戏文件。建议连接 Wi-Fi。", style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                             Spacer(Modifier.weight(1f))
                             Button({ canStart=true }, Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
                             Button({ finish() }, Modifier.fillMaxWidth()) { NexioText("稍后再玩") }
@@ -118,17 +130,17 @@ class StartActivity: ComponentActivity() {
                             }
                             Spacer(Modifier.weight(1f))
                             if (android10Ready) {
-                                NexioText("再确认一次就好了", style=NexioTheme.textStyles.title3)
-                                NexioText("安卓 10 需要由系统安装游戏组件。请允许安装后回到这里，再点一次下方按钮。",style=NexioTheme.textStyles.body2)
+                                NexioText("再确认一次就好了", style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
+                                NexioText("安卓 10 需要由系统安装游戏组件。请允许安装后回到这里，再点一次下方按钮。",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                                 Button({ runCatching { installAndroid10() }.onFailure { error="请在系统设置中允许安装应用。" } },
                                     Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("安装游戏组件") }
-                                if (error.isNotEmpty()) NexioText(error)
+                                if (error.isNotEmpty()) NexioText(error, color=NexioTheme.colorScheme.error)
                             } else if (error.isEmpty()) {
                                 task?.let { job ->
                                     DownloadStatus(job,"正在检查启动组件…",onStop={ job.stop(); finish() })
                                 }
                             } else {
-                                NexioText(error,style=NexioTheme.textStyles.body1)
+                                NexioText(error,style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
                                 Button({ error=""; attempt++ }, Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("继续下载") }
                             }
                             Spacer(Modifier.weight(1f))

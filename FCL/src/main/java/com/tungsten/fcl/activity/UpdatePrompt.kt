@@ -182,7 +182,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
         }
         OverlayDialog(show = true, title = title, onDismissRequest = ::dismiss) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                NexioText(message, style = NexioTheme.textStyles.body2)
+                NexioText(message, style = NexioTheme.textStyles.body2, color = NexioTheme.colorScheme.onSurface)
                 if (stage == Stage.GETTING) LinearProgressIndicator(Modifier.fillMaxWidth(), percent / 100f)
                 if (action != null) Button({
                     when (stage) {

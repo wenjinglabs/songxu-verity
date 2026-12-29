@@ -72,12 +72,12 @@ fun DownloadStatus(job: Transfer, message: String, onStop: (() -> Unit)?=null) {
     }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            NexioText(title,Modifier.weight(1f),style=NexioTheme.textStyles.title3)
-            if (ratio!=null) NexioText("${if(done==total) 100 else (ratio*100).toInt().coerceAtMost(99)}%",style=NexioTheme.textStyles.title3)
+            NexioText(title,Modifier.weight(1f),style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
+            if (ratio!=null) NexioText("${if(done==total) 100 else (ratio*100).toInt().coerceAtMost(99)}%",style=NexioTheme.textStyles.title3, color=NexioTheme.colorScheme.onBackground)
         }
         LinearProgressIndicator(Modifier.fillMaxWidth(),ratio)
-        if (total>0) NexioText("${volume(done)} / ${volume(total)}",style=NexioTheme.textStyles.body1)
-        if (job.fileCount>0) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2)
+        if (total>0) NexioText("${volume(done)} / ${volume(total)}",style=NexioTheme.textStyles.body1, color=NexioTheme.colorScheme.onBackground)
+        if (job.fileCount>0) NexioText("已完成 ${job.files} / ${job.fileCount} 个文件",style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
         val hint=when {
             job.stopped -> "下次可以接着下载。"
             job.paused -> "已下载的部分会保留。"

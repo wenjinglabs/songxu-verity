@@ -1,6 +1,6 @@
-# 嵩序 Verity · Android 0.4.1 轻量测试版
+# 嵩序 Verity · Android 0.4.2 轻量测试版
 
-基于 [FCL](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，保留上游 GPL 许可和版权说明。协议、运行库、首页、角色、键位选择、设置与启动检查使用 [NexioUI 0.1.7](https://github.com/HaoZai000/NexioUI)。游戏内触控和崩溃诊断沿用 FCL。非官方发行。
+基于 [FCL](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，保留上游 GPL 许可和版权说明。协议、运行库、首页、角色、键位选择、设置与启动检查使用 [NexioUI 0.1.7](https://github.com/HaoZai000/NexioUI)。首页和设置等页面由 AndroidX Navigation 3 管理，转场采用 Nexio 的缓动曲线，颜色跟随系统深浅模式。桌面图标保留应用标识，游戏内触控和崩溃诊断沿用 FCL。非官方发行。
 
 ## 使用
 
@@ -34,7 +34,7 @@ Android 11 及以上通过系统提供的应用组件工厂和资源加载接口
 
 ## 素材
 
-Verity JE 的模组清单和 Modrinth 许可均标为 All Rights Reserved。启动器仅从本机安装的模组读取 icon.png 用于识别该模组。APK 和源码包没有另附模组图像、音视频或模型。物品、实体、情绪条贴图和 248 帧开场图片未用于发行。对外使用素材前请取得作者许可。
+Verity JE 的模组清单和 Modrinth 许可均标为 All Rights Reserved。首页展示模组开场的一张静帧。优先使用已校验的缓存或已安装的模组。首次打开首页时若没有本地文件，会从 Modrinth 的原版模组中分段读取约 656 KB，并核对 SHA-256。无法取得封面时显示 Nexio 图标，可以直接开始游戏。APK 和源码包没有另附模组图像、音视频或模型。对外使用素材前请取得作者许可。
 
 ## 构建
 

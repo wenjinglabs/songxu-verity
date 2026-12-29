@@ -68,7 +68,7 @@ class SplashActivity : FCLActivity() {
                     Column(Modifier.fillMaxSize().background(NexioTheme.colorScheme.background)
                         .safeDrawingPadding().padding(22.dp), verticalArrangement=Arrangement.spacedBy(18.dp)) {
                         Spacer(Modifier.height(16.dp))
-                        NexioText("Verity", style=NexioTheme.textStyles.title1)
+                        NexioText("Verity", style=NexioTheme.textStyles.title1, color=NexioTheme.colorScheme.onBackground)
                         if (!accepted) {
                             var policy by remember { mutableStateOf(false) }
                             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -77,7 +77,7 @@ class SplashActivity : FCLActivity() {
                                         colors=if (policy==(index==1)) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()) { NexioText(title) }
                                 }
                             }
-                            NexioText("第一次玩需要联网，存档会保存在这台手机上。", style=NexioTheme.textStyles.body2)
+                            NexioText("第一次玩需要联网，存档会保存在这台手机上。", style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                             key(policy) {
                                 val doc = if(policy) "privacy.txt" else "eula.txt"
                                 val text = remember { runCatching {
@@ -85,7 +85,7 @@ class SplashActivity : FCLActivity() {
                                         it.readText().replace("{version}", com.tungsten.fcl.BuildConfig.VERSION_NAME)
                                     }
                                 }.getOrNull() }
-                                NexioText(text ?: "协议读取失败", Modifier.weight(1f).verticalScroll(rememberScrollState()), style=NexioTheme.textStyles.body2)
+                                NexioText(text ?: "协议读取失败", Modifier.weight(1f).verticalScroll(rememberScrollState()), style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Button({ finish() }, Modifier.weight(1f)) { NexioText("退出") }
                                     if (text != null) Button({ LegalAgreement.accept(this@SplashActivity); accepted=true },

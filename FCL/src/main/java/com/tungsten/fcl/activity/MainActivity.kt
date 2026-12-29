@@ -154,7 +154,13 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     /** 通知点击进入后待执行的"定位到下载页"请求（uiManager 初始化前先排队） */
     private var pendingOpenDownload = false
     internal var launchNotice by androidx.compose.runtime.mutableStateOf<LaunchNotice?>(null)
-    internal var verityPage by androidx.compose.runtime.mutableIntStateOf(0)
+    internal val pages = androidx.compose.runtime.mutableStateListOf(PlayPage.Home)
+    internal fun openPage(page: PlayPage) {
+        if (pages.last() == page.parent) pages.add(page)
+    }
+    internal fun backPage() {
+        if (pages.size > 1) pages.removeAt(pages.lastIndex)
+    }
     internal var verityLaunch by androidx.compose.runtime.mutableStateOf("")
     internal var cancelLaunch: (() -> Unit)? = null
     internal var preparing = false
@@ -163,6 +169,9 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getStringArrayList("verity.navigation")?.forEach { name ->
+            PlayPage.entries.firstOrNull { it.name == name }?.let(::openPage)
+        }
         modpackHandled = savedInstanceState?.getBoolean("modpack_handled") ?: false
         instance = WeakReference(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -430,7 +439,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (launchNotice != null) launchNotice?.dismiss?.invoke()
             else if (updates.visible) updates.dismiss()
-            else if (verityPage != 0) verityPage = if (verityPage >= 4) 2 else 0
+            else if (pages.size > 1) backPage()
             else if (!preparing && verityLaunch.isBlank()) moveTaskToBack(true)
             return true
         }
@@ -497,6 +506,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putStringArrayList("verity.navigation", ArrayList(pages.drop(1).map { it.name }))
         outState.putBoolean("modpack_handled", modpackHandled)
     }
 

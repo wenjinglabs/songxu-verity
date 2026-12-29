@@ -78,8 +78,8 @@ android {
         applicationId = "cn.songxu.verity"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1365
-        versionName = "0.4.1"
+        versionCode = 1366
+        versionName = "0.4.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -225,6 +225,9 @@ ksp {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("com.github.HaoZai000.NexioUI:nexioui-android:0.1.7")
     implementation("com.github.HaoZai000.SoftGlass:softglass-android:0.1.6")
     implementation("org.jetbrains.compose.material3:material3:1.13.0")

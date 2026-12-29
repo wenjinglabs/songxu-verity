@@ -19,6 +19,8 @@ public final class VerityMods {
             "7fdd923ae94c1ada9bf0524f21cdfbb4f870ea93b26d02f369829585892fc5a2f61e60f43a6686ee611ff11bde8f123f178279e2de453c8fb320264153a0e8d9")
     };
 
+    static Item mainMod() { return files[0]; }
+
     public static boolean present(File root) {
         for (Item item : files)
             if (new File(root, "mods/" + item.name()).length() != item.bytes()) return false;
