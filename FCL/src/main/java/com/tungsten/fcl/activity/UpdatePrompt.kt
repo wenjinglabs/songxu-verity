@@ -3,6 +3,13 @@ package com.tungsten.fcl.activity
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.os.Binder
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
+import cn.songxu.download.EngineChannel
+import cn.songxu.download.Transfer
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -49,8 +56,14 @@ internal class UpdatePrompt(private val host: MainActivity) {
             pkg.versionName == BuildConfig.VERSION_NAME &&
             (pkg.lastUpdateTime > pkg.firstInstallTime || prefs.getLong("requested", -1L) == code)
         val show = remember { updated && prefs.getLong("seen", -1L) != code }
+        if (EngineChannel.supported(host)) {
+            val applied by EngineChannel.applied.collectAsState()
+            if (applied != null) NexioText("组件 $applied 已生效",
+                style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.primary)
+            ComponentStatus(home = true)
+        }
         if (show) {
-            NexioText("已更新到 " + pkg.versionName + " · 已开启组件自动更新",
+            NexioText("应用已更新到 " + pkg.versionName,
                 style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.primary)
             DisposableEffect(code) {
                 prefs.edit().putLong("seen", code).remove("requested").apply()
@@ -70,6 +83,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
     }
 
     fun resume() {
+        EngineChannel.refresh(host, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, force=false)
         if (awaitingInstall) {
             awaitingInstall = false
             val target = release
@@ -116,13 +130,13 @@ internal class UpdatePrompt(private val host: MainActivity) {
 
     private fun checkLatest(manual: Boolean) {
         if (work?.isActive == true) {
-            if (manual) visible = true
+            if (manual && !EngineChannel.supported(host)) visible = true
             return
         }
         postponed = false
         lastCheck = null
         returnedWithoutInstalling = false
-        visible = manual
+        visible = manual && !EngineChannel.supported(host)
         stage = Stage.CHECKING
         release = null
         work = host.lifecycleScope.launch {
@@ -141,6 +155,9 @@ internal class UpdatePrompt(private val host: MainActivity) {
                 lastCheck = SystemClock.elapsedRealtime()
                 if (next == null) {
                     stage = Stage.CURRENT
+                    // The settings page shows both results together. An APK-only
+                    // "up to date" dialog would cover a pending component.
+                    if (EngineChannel.supported(host)) visible = false
                 } else {
                     release = next
                     stage = Stage.OFFER
@@ -152,7 +169,8 @@ internal class UpdatePrompt(private val host: MainActivity) {
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 lastCheck = null
-                error = "暂时检查不了更新，请稍后重试。"
+                error = "暂时检查不了安装包更新，请稍后重试。"
+                if (manual) visible=true
                 stage = Stage.ERROR
             }
         }
@@ -222,18 +240,90 @@ internal class UpdatePrompt(private val host: MainActivity) {
         }
     }
 
+    private var restarting by mutableStateOf(false)
+    private var restartNote by mutableStateOf("")
+
+    private fun safeToRestart() = !host.preparing && host.verityLaunch.isEmpty() &&
+        !Transfer.current().active && !JVMActivity.gameWindowOpen() && !RoomSession.hasPlan() &&
+        !awaitingInstall && !waitingForPermission && release == null &&
+        stage !in listOf(Stage.GETTING,Stage.VERIFYING,Stage.CHECKING) &&
+        EngineChannel.status.value.ready != null && !host.isFinishing && !host.isDestroyed
+
+    private fun applyComponent() {
+        if (restarting || !host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (!safeToRestart()) {
+            restartNote = "请先结束游戏、联机或下载，等待更新检查完成。"
+            return
+        }
+        restarting = true
+        restartNote = ""
+        val main = Handler(Looper.getMainLooper())
+        val receiver = object : ResultReceiver(main) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                if (resultCode != 1 || !restarting || !safeToRestart()) return
+                // The private activity is already in the foreground in :starter
+                // and watches this exact process via a Binder death recipient.
+                host.finishAffinity()
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+        }
+        val args = Bundle().apply {
+            putBinder("owner", Binder())
+            putParcelable("ready", receiver)
+        }
+        try {
+            host.startActivity(Intent().setClassName(host,"cn.songxu.start.ApplyUpdateActivity").putExtras(args))
+        } catch (_: RuntimeException) {
+            restarting = false
+            restartNote = "无法自动重启，请完全退出应用后再打开。"
+            return
+        }
+        main.postDelayed({
+            if (restarting) {
+                restarting=false
+                restartNote="未完成重启，请完全退出应用后再打开。"
+            }
+        }, 5500)
+    }
+
+    @Composable
+    private fun ComponentStatus(home: Boolean) {
+        val state by EngineChannel.status.collectAsState()
+        if (home && state.ready == null) return
+        val colors = NexioTheme.colorScheme
+        NexioText(state.message,style=NexioTheme.textStyles.body2,color=colors.onSurfaceVariantSummary)
+        if (state.progress != null) LinearProgressIndicator(Modifier.fillMaxWidth(), state.progress)
+        if (state.ready != null && release == null) {
+            if (restartNote.isNotEmpty()) NexioText(restartNote,style=NexioTheme.textStyles.body2,color=colors.error)
+            Button(::applyComponent,Modifier.fillMaxWidth(),
+                enabled = !restarting && stage != Stage.CHECKING && !host.preparing,
+                colors=ButtonDefaults.buttonColorsPrimary()) {
+                NexioText(if (restarting) "正在重启…" else "重启并应用 ${state.ready}")
+            }
+        }
+    }
+
     @Composable
     fun ManualCheck() {
         val current = remember { installed().versionName }
         NexioText("应用版本 " + current + " · 组件版本 " + BuildConfig.VERSION_NAME, style=NexioTheme.textStyles.body2,
             color=NexioTheme.colorScheme.onSurfaceVariantSummary)
-        if (cn.songxu.download.EngineChannel.supported(host)) {
-            val info by cn.songxu.download.EngineChannel.status.collectAsState()
-            NexioText(info,style=NexioTheme.textStyles.body2,color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        if (EngineChannel.supported(host)) {
+            val apkStatus = when (stage) {
+                Stage.CURRENT -> "安装包 $current 暂无更新"
+                Stage.CHECKING -> "正在检查安装包…"
+                Stage.ERROR -> error
+                else -> release?.let { "可更新安装包至 ${it.version}" }.orEmpty()
+            }
+            if (apkStatus.isNotEmpty()) NexioText(apkStatus,style=NexioTheme.textStyles.body2,
+                color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+            ComponentStatus(home=false)
         }
         FlatTextButton("检查更新", {
-            cn.songxu.download.EngineChannel.refresh(host,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
-            if (!host.preparing) checkLatest(true)
+            if (!host.preparing && !restarting) {
+                EngineChannel.refresh(host,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
+                checkLatest(true)
+            }
         },
             Modifier.fillMaxWidth(), textColor = NexioTheme.colorScheme.primary)
     }
@@ -241,6 +331,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
     @Composable
     fun Dialog() {
         if (!visible) return
+        if (EngineChannel.supported(host) && (stage == Stage.CHECKING || stage == Stage.CURRENT)) return
         val next = release
         val title = if (next == null) "检查更新" else "嵩序黄豆 " + next.version
         val message = when (stage) {

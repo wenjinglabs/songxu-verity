@@ -98,6 +98,8 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     private static FCLBridge fclBridge;
     private boolean isTranslated = false;
     private static boolean isRunning = false;
+    private static int liveWindows;
+    static boolean gameWindowOpen() { return liveWindows > 0; }
     private long volumeDownTime = 0;
     /** 上次 letterbox 计算使用的窗口尺寸，布局回调据此判断窗口尺寸是否变化 */
     private int lastLetterboxWidth = -1;
@@ -114,6 +116,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        liveWindows++;
 
         setContentView(R.layout.activity_jvm);
         if (menuType == null || fclBridge == null) {
@@ -531,6 +534,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onDestroy() {
+        liveWindows--;
         DisplayManager displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager != null) {
             displayManager.unregisterDisplayListener(displayListener);

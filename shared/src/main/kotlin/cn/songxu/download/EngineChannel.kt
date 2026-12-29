@@ -1,6 +1,7 @@
 package cn.songxu.download
 
-import android.app.Application
+import android.net.Network
+import android.os.SystemClock
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -27,8 +28,14 @@ object EngineChannel {
     const val UPDATE_API = "https://47.95.2.53:31127/verity"
     private const val FILES = "https://dl.ggaag.com/verity"
     private const val LIMIT = 65536
-    private const val IDLE = "连接 Wi-Fi 后自动准备组件更新，下次重新打开应用时生效。"
-    val status = MutableStateFlow(IDLE)
+    private const val IDLE = "等待可用的非计费 Wi-Fi，连接后自动重试。"
+    data class State(val message: String, val ready: String? = null, val progress: Float? = null)
+    val status = MutableStateFlow(State("正在读取组件状态…"))
+    val applied = MutableStateFlow<String?>(null)
+    private var lastCheck = 0L
+    private var retryRequested = false
+    private var watching = false
+    @Volatile private var initialized = false
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private var work: Job? = null
     private val hex = Regex("[a-f0-9]{64}")
@@ -122,15 +129,29 @@ object EngineChannel {
         val trial=File(dir,"trial")
         val pending=File(dir,"pending")
         val reject=File(dir,"rejected")
+        val retried=File(dir,"retried")
+        fun rejectRelease(pointer: File, reason: String) {
+            val failed = read(pointer,host)
+            if (failed != null && failed.code >= (read(reject,host)?.code ?: 0L)) {
+                save(reject,pointer.readBytes())
+                save(File(dir,"reason"),reason.toByteArray())
+            }
+            pointer.delete()
+        }
         return try {
             if (main && trial.isFile) {
-                // A prior attempt never reached the home screen. Stay on the confirmed revision.
-                save(reject,trial.readBytes())
-                trial.delete()
+                // A process can be reclaimed or closed before home. Give a verified
+                // revision one more start, never an unbounded loop after a crash.
+                val previous=read(trial,host)
+                if (previous==null || previous.base!=base) trial.delete()
+                else if (read(retried,host)?.digest==previous.digest)
+                    rejectRelease(trial,"startup")
+                else save(retried,trial.readBytes())
             }
             if (main && pending.isFile) {
                 val next=read(pending,host)
-                val floor=maxOf(read(active,host)?.code ?: 0,read(reject,host)?.code ?: 0)
+                val floor=maxOf(read(active,host)?.code ?: 0L,read(reject,host)?.code ?: 0L,
+                    read(trial,host)?.code ?: 0L)
                 if (next!=null && next.base==base && next.code>floor && next.version!=host) {
                     Files.move(pending.toPath(),trial.toPath(),ATOMIC_MOVE,REPLACE_EXISTING)
                 } else pending.delete()
@@ -141,8 +162,7 @@ object EngineChannel {
                 try { File(dir,r.version).also { verify(it,r) } }
                 catch (_: Exception) {
                     if (main) {
-                        save(reject,pointer.readBytes())
-                        pointer.delete()
+                        rejectRelease(pointer,"integrity")
                     }
                     null
                 }
@@ -161,22 +181,53 @@ object EngineChannel {
                 val current=read(trial,host)
                 if (current?.version==version && current.code==code.toLong()) {
                     Files.move(trial.toPath(),File(dir,"active").toPath(),ATOMIC_MOVE,REPLACE_EXISTING)
+                    File(dir,"retried").delete()
+                    applied.value=version
                 }
-                refresh(app,version,code)
-            } catch (_: Exception) { status.value="本次继续使用已安装的组件。" }
+            } catch (_: Exception) {
+                status.value=State("组件启动确认失败，请检查可用空间后重新打开应用。")
+                return@launch
+            }
+            initialized=true
+            watchNetwork(app,version,code)
+            refresh(app,version,code,force=false)
         }
+    }
+
+    @Synchronized private fun watchNetwork(app: Context, version: String, code: Int) {
+        if (watching) return
+        val cm=app.getSystemService(ConnectivityManager::class.java) ?: return
+        // One callback for the main process, with no Activity reference.
+        val callback=object : ConnectivityManager.NetworkCallback() {
+            private var available=wifi(app)
+            override fun onLost(network: Network) { available=false }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                val now=eligible(caps)
+                val restored=now && !available
+                available=now
+                if (restored) refresh(app,version,code)
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+            watching=true
+        } catch (_: RuntimeException) { /* onResume also rechecks */ }
     }
 
     private fun wifi(ctx: Context): Boolean {
         val manager=ctx.getSystemService(ConnectivityManager::class.java) ?: return false
         val net=manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        return net.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-            net.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
-            net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        return eligible(net)
     }
 
+    private fun eligible(net: NetworkCapabilities) =
+        net.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            net.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+            net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
+
     private fun fetch(ctx: Context,url: String,limit: Int): ByteArray {
-        check(wifi(ctx))
+        if (!wifi(ctx)) throw IOException("network changed")
         val connection=URL(url).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects=false
@@ -184,14 +235,16 @@ object EngineChannel {
             connection.setRequestProperty("Accept-Encoding","identity")
             connection.connectTimeout=6000
             connection.readTimeout=10000
-            check(connection.responseCode==200 && connection.contentLengthLong<=limit)
+            if (connection.responseCode!=200) throw IOException("HTTP "+connection.responseCode)
+            check(connection.contentLengthLong<=limit)
             val bytes=ByteArrayOutputStream()
             val buffer=ByteArray(32768)
             connection.inputStream.use { input ->
                 while (true) {
                     val n=input.read(buffer)
                     if (n<0) break
-                    check(bytes.size()+n<=limit && wifi(ctx))
+                    check(bytes.size()+n<=limit)
+                    if (!wifi(ctx)) throw IOException("network changed")
                     bytes.write(buffer,0,n)
                 }
             }
@@ -205,48 +258,124 @@ object EngineChannel {
         return hash.indices.all { (hash[it].toInt() and 255)==block.digest.substring(2*it,2*it+2).toInt(16) }
     }
 
-    @Synchronized fun refresh(ctx: Context,version: String,code: Int) {
-        if (!supported(ctx) || work?.isActive==true) return
+    @Synchronized fun refresh(ctx: Context, version: String, code: Int, force: Boolean = true) {
+        if (!supported(ctx) || !initialized) return
+        if (work?.isActive==true) {
+            if (force) retryRequested=true
+            return
+        }
+        if (!force && lastCheck!=0L && SystemClock.elapsedRealtime()-lastCheck<60_000L) return
         val app=ctx.applicationContext
         work=scope.launch {
             try {
-                val pkg=shell(app)
-                val host=checkNotNull(pkg.versionName)
-                val dir=root(app.noBackupFilesDir,host)
-                val pending=File(dir,"pending")
-                if (read(pending,host)!=null) {
-                    status.value="组件已准备好，下次重新启动应用时生效。"
-                    return@launch
+                checkChannel(app,version,code)
+            } finally {
+                synchronized(this@EngineChannel) {
+                    work=null
+                    if (retryRequested) {
+                        retryRequested=false
+                        refresh(app,version,code)
+                    }
                 }
-                if (!wifi(app)) { status.value=IDLE; return@launch }
-                status.value="正在检查组件…"
-                val raw=fetch(app,"$UPDATE_API/channel/v1/$host.json",LIMIT)
-                val next=parse(raw,host)
-                if (next.code<=maxOf(code.toLong(),pkg.longVersionCode) || next.version==version || next.version==host) {
-                    status.value="组件已是最新版本。"
-                    return@launch
-                }
-                if (next.code<=(read(File(dir,"rejected"),host)?.code ?: 0)) {
-                    status.value="新组件暂不可用，已保留原版本。"
-                    return@launch
-                }
-                val base=File(app.noBackupFilesDir,"engine/$host/engine.apk")
-                check(checked(base,base.length(),next.base))
-                val slot=File(dir,next.version)
-                check(slot.mkdirs() || slot.isDirectory)
-                check(!Files.isSymbolicLink(slot.toPath()) && slot.usableSpace>next.size*2+next.libs.sumOf { it.size })
-                status.value="正在准备新版组件，不影响当前游戏。"
-                stage(app,base,slot,next)
-                verify(slot,next)
-                save(pending,raw)
-                status.value="组件已准备好，下次重新启动应用时生效。"
-            } catch (_: Exception) { status.value="暂时无法更新组件，可继续使用当前版本。" }
+            }
         }
     }
 
-    private suspend fun stage(ctx: Context,base: File,slot: File,r: Release) {
+    private suspend fun retrieve(app: Context,url: String,limit: Int): ByteArray {
+        repeat(3) { attempt ->
+            try { return fetch(app,url,limit) }
+            catch (e: IOException) {
+                if (!wifi(app) || attempt==2) throw e
+                delay(700L shl attempt)
+            }
+        }
+        error("unreachable")
+    }
+
+    private suspend fun checkChannel(app: Context,version: String,code: Int) {
+        var ready: String?=null
+        var reason="组件清单验证失败，继续使用 $version。"
+        var phase="查询组件版本"
+        fun report(message: String) {
+            val target=ready
+            status.value=if (target==null) State(message)
+                else State("组件 $target 已就绪，重启后生效。"+message,target)
+        }
+        try {
+            val pkg=shell(app)
+            val host=checkNotNull(pkg.versionName)
+            val dir=root(app.noBackupFilesDir,host)
+            val pending=File(dir,"pending")
+            val base=File(app.noBackupFilesDir,"engine/$host/engine.apk")
+            val running=maxOf(code.toLong(),pkg.longVersionCode)
+            val rejected=read(File(dir,"rejected"),host)
+            val floor=maxOf(running,rejected?.code ?: 0L)
+            // Keep a verified candidate through network failures, but do not let
+            // it hide a newer release when several updates arrive before restart.
+            val saved=read(pending,host)?.takeIf { r ->
+                r.code>floor && r.version!=host && r.version!=version &&
+                    runCatching { verify(File(dir,r.version),r) }.isSuccess
+            }
+            if (saved!=null) ready=saved.version else pending.delete()
+            if (!wifi(app)) { report(if (ready==null) IDLE else ""); return }
+            if (ready==null) report("正在检查组件…")
+            val raw=retrieve(app,"$UPDATE_API/channel/v1/$host.json",LIMIT)
+            val next=parse(raw,host)
+            if (saved!=null && saved.code>=next.code) { report(""); return }
+            if (next.code<=running || next.version==version || next.version==host) {
+                report(if (next.code==running && next.version==version) "组件 $version 已是最新版本。"
+                       else "当前组件 $version，暂无更高版本。")
+                return
+            }
+            if (next.code<=floor) {
+                val startup=File(dir,"reason").let { it.isFile && it.readText()=="startup" }
+                val failure=if (startup) "连续两次启动未完成" else "文件校验失败"
+                report("组件 ${rejected?.version} $failure，已回退到 $version。等待更高版本。")
+                return
+            }
+            reason="启动底包校验失败，请完整退出后再打开应用。"
+            check(checked(base,base.length(),next.base))
+            val slot=File(dir,next.version)
+            phase="创建组件目录"
+            if (!slot.mkdirs() && !slot.isDirectory) throw IOException("directory")
+            check(!Files.isSymbolicLink(slot.toPath()))
+            val required=next.size*2+next.libs.sumOf { it.size }
+            if (slot.usableSpace<=required) {
+                report("空间不足，请至少留出 ${(required+999999)/1000000} MB 再试。")
+                return
+            }
+            phase="下载组件 ${next.version}"
+            reason="组件 ${next.version} 校验失败，未启用。请重新检查更新。"
+            stage(app,base,slot,next) { message,progress ->
+                phase=message
+                status.value=State(message,progress=progress)
+            }
+            phase="验证组件 ${next.version}"
+            status.value=State(phase)
+            verify(slot,next)
+            save(pending,raw)
+            ready=next.version
+            report("")
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            report(when {
+                !wifi(app) -> IDLE
+                e is IOException -> if (e.message?.contains("ENOSPC")==true) "手机空间不足，请清理空间后重试。"
+                    else "$phase 未完成，请检查网络或存储后重试。"
+                else -> reason
+            })
+        } finally {
+            synchronized(this@EngineChannel) { lastCheck=SystemClock.elapsedRealtime() }
+        }
+    }
+
+    private suspend fun stage(ctx: Context,base: File,slot: File,r: Release,
+                              progress: (String,Float?) -> Unit) {
         val cache=File(slot,"parts").apply { mkdirs() }
         val missing=r.blocks.filter { it.offset<0 }.distinctBy { it.digest }
+        val total=missing.sumOf { it.length }
+        var done=0
+        progress("下载组件 ${r.version}",0f)
         coroutineScope {
             val index=java.util.concurrent.atomic.AtomicInteger()
             repeat(minOf(3,missing.size)) {
@@ -255,14 +384,20 @@ object EngineChannel {
                         ensureActive()
                         val b=missing.getOrNull(index.getAndIncrement()) ?: break
                         val path=File(cache,b.digest)
-                        if (ParallelFile.valid(path,b.length.toLong(),b.digest)) continue
-                        val bytes=fetch(ctx,"$FILES/parts/v1/"+b.digest+".bin",b.length)
-                        check(valid(bytes,b))
-                        save(path,bytes)
+                        if (!ParallelFile.valid(path,b.length.toLong(),b.digest)) {
+                            val bytes=retrieve(ctx,"$FILES/parts/v1/"+b.digest+".bin",b.length)
+                            check(valid(bytes,b))
+                            save(path,bytes)
+                        }
+                        synchronized(index) {
+                            done+=b.length
+                            progress("下载组件 ${r.version} · ${done*100L/total}%",done.toFloat()/total)
+                        }
                     }
                 }
             }
         }
+        progress("合并并校验组件 ${r.version}",null)
         val apk=File(slot,"engine.apk")
         val tmp=File.createTempFile("build-",null,slot)
         try {
@@ -290,6 +425,7 @@ object EngineChannel {
         val signer=checkNotNull(own.signingInfo?.apkContentsSigners?.singleOrNull())
         check(info.packageName==own.packageName && info.versionName==r.version &&
             info.longVersionCode==r.code && info.signingInfo?.apkContentsSigners?.singleOrNull()==signer)
+        progress("解压组件 ${r.version}",null)
         val libs=File(slot,"lib").apply { mkdirs() }
         check(!Files.isSymbolicLink(libs.toPath()))
         ZipFile(apk).use { zip ->
