@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.bottombar.BottomBarDefaults
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -26,15 +29,27 @@ import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 
+// Match the Nexio bottom bar. Keep room for the longest single-line Chinese label
+// at Nexio's 14sp size, including the outer inset and some space inside each slot.
+@Composable
+private fun selectorWidth(labels: List<String>): Modifier {
+    val labelWidth = with(LocalDensity.current) { 14.sp.toDp() } * labels.maxOf { it.length }
+    val minimum = 8.dp + (labelWidth + 8.dp) * labels.size
+    return Modifier.fillMaxWidth().wrapContentWidth()
+        .widthIn(min = minimum)
+        .fillMaxWidth((BottomBarDefaults.TabWidthFraction * labels.size).coerceAtMost(1f))
+}
+
 @Composable
 private fun BrightnessPicker() {
     val prefs = LocalAppearance.current
+    val labels = Brightness.entries.map { it.label }
     SegmentedControl(
-        options=Brightness.entries.map { it.label },
+        options=labels,
         selectedIndex=prefs.choice.mode.ordinal,
         onSelect={ index -> prefs.choose(prefs.choice.copy(mode=Brightness.entries[index])) },
         backdrop=remember { emptyBackdrop() },
-        modifier=Modifier.fillMaxWidth()
+        modifier=selectorWidth(labels)
     )
 }
 
@@ -83,10 +98,11 @@ internal fun ThemeSettings() {
         }
     }
     NexioText("页面插画", style=NexioTheme.textStyles.title3, color=colors.onBackground)
+    val covers = Cover.entries.map { it.label }
     SegmentedControl(
-        options=Cover.entries.map { it.label }, selectedIndex=choice.cover.ordinal,
+        options=covers, selectedIndex=choice.cover.ordinal,
         onSelect={ index -> prefs.choose(prefs.choice.copy(cover=Cover.entries[index])) },
-        backdrop=remember { emptyBackdrop() }, modifier=Modifier.fillMaxWidth()
+        backdrop=remember { emptyBackdrop() }, modifier=selectorWidth(covers)
     )
     if (prefs.saveFailed) NexioText("没有保存成功，请腾出手机空间再选一次。", color=colors.error)
     FlatTextButton("恢复默认主题", { prefs.choose(Appearance()) }, Modifier.fillMaxWidth(), textColor=colors.primary)
