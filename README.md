@@ -4,7 +4,7 @@
 
 [下载 Android 0.4.18 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.18/Verity-0.4.18.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
 
-本版只更新启动组件。Android 11 及以上使用 0.4.18 安装包，在不计流量的 Wi-Fi 下打开首页，等组件准备好后完全退出再打开。设置里的应用版本仍为 0.4.18，组件版本为 0.4.19。Android 10 继续使用原版。
+本版只更新启动组件。Android 11 及以上使用 0.4.18 安装包，在不计流量的 Wi-Fi 下打开首页，等组件准备好后完全退出再打开。设置里的应用版本仍为 0.4.18，组件版本为 0.4.20。Android 10 继续使用原版。
 
 ## 第一次玩
 
@@ -16,7 +16,7 @@
 - 内置本机对话，不用登录，不限次数。可以试试「我迷路了」「讲个故事」「继续」。
 - 名字会自动生成，点「换一个」可以重选。
 - 进入「单人游戏」，创建或选择一个世界。
-- 进入世界后，点「语音 → 准备离线语音」（首次约 32 MB）。点「说话」允许麦克风，再点一次说普通话，确认后点「发送」。黄豆用模组里的 Ryan 音色说英语，小窗显示中文。也可用键盘输入。
+- 进入世界后，点「语音 → 准备离线语音」（首次约 32 MB）。点「同意并开启免提」并允许使用麦克风。以后进入世界即可直接说普通话，黄豆用模组的 Ryan 英文音色回答，游戏画面上有中文字幕。点「关麦」取消自动开启。也可单次听写或打字。
 - 「设置」可关闭游戏界面放大。「Verity 对话」可隐藏语音按钮或关闭自动朗读。
 - 默认使用低配画面，游戏帧率设为不限。在「设置」里可以调整 Verity 的对话和检查更新。
 
@@ -28,7 +28,7 @@
 
 ## 源码和许可
 
-此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.19](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.19)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
+此仓库提供 Android 客户端源码。每版对应一个 Git 标签。本版为 [v0.4.20](https://github.com/wenjinglabs/songxu-verity/tree/v0.4.20)。按 [构建说明](BUILD.md) 恢复未改变的上游二进制依赖后即可构建。本地对话与游戏适配层见 [dialog](dialog/README.md)。
 
 基于 [Fold Craft Launcher](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，遵循 [GPL-3.0](LICENSE)。2026 年 12 月 29 日，嵩序科技修改了启动流程、界面、触控配置、资源处理、对话和更新功能。使用 [NexioUI](https://github.com/HaoZai000/NexioUI) 组件。原项目署名及相关说明保留于 [上游文档](docs/upstream/README.md)。
 

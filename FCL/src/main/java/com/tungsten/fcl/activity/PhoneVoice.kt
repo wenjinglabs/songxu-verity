@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.card.Card
+import org.lwjgl.glfw.CallbackBridge
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.progressindicator.LinearProgressIndicator
@@ -25,7 +27,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import cn.songxu.download.Transfer
 import kotlinx.coroutines.delay
 
-/** A private local turn. Only the explicit Send button submits the editable transcript. */
+/** Local voice only. Automatic turns require a separate opt-in and a live game session. */
 internal class PhoneVoice private constructor(private val host:JVMActivity, private val server:DialogServer) {
     companion object {
         @JvmStatic fun attach(host:JVMActivity):PhoneVoice? = ChatSession.server?.let { PhoneVoice(host,it) }
@@ -38,6 +40,16 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     private val showButton=prefs.getBoolean("voice_button",true)
     private val read=prefs.getBoolean("read_aloud",true)
     private var foreground=false
+    private var focused=false
+    private var automatic by mutableStateOf(showButton && prefs.getBoolean("hands_free",false))
+    private var running by mutableStateOf(false)
+    private var caption by mutableStateOf("")
+    private var status by mutableStateOf("")
+    private var requestedAuto=false
+    private var failed by mutableStateOf(false)
+    private val called=prefs.getBoolean("called",false)
+    private val hideCaption=Runnable { caption="" }
+    private val startWhenStable=Runnable { if(canStart()) startLoop() }
     private var dead=false
     private var playing by mutableStateOf(false)
     private var open by mutableStateOf(false)
@@ -58,7 +70,12 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         }
     }
     private val permission=host.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if(open && !dead) hint=if(granted) "已允许。点「说话」开始。" else "麦克风未开启，可以打字。"
+        val start=requestedAuto
+        requestedAuto=false
+        if(open && !dead) {
+            if(granted && start) enableAuto()
+            else hint=if(granted) "已允许。点「说话」开始。" else "麦克风未开启，可以打字。"
+        }
     }
 
     init {
@@ -68,18 +85,48 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 setContent {
                     if(playing || open) NexioTheme(isDark=true) {
                         Button({
-                            open=true
-                            if(!ready && files.installed()) install()
-                        },Modifier.widthIn(min=68.dp)) { NexioText("语音") }
+                            if(running || (automatic && !failed && hasMic() && files.installed() && server.inWorld)) {
+                                disableAuto()
+                            } else {
+                                open=true
+                                syncLoop()
+                                if(!ready && files.installed()) install()
+                            }
+                        },Modifier.widthIn(min=68.dp)) {
+                            NexioText(when {
+                                running -> "关麦"
+                                automatic && !failed && hasMic() && files.installed() && server.inWorld -> "取消免提"
+                                else -> "语音"
+                            })
+                        }
                         if(open) panel()
                     }
                 }
             }
             host.addContentView(view,FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            // Separate, non-clickable subtitle layer leaves the camera controls available.
+            val subtitles=ComposeView(host).apply {
+                setContent {
+                    if(playing && !open && (caption.isNotEmpty() || status.isNotEmpty())) NexioTheme(isDark=true) {
+                        Card(Modifier.widthIn(max=340.dp)) {
+                            Column(Modifier.padding(horizontal=12.dp,vertical=5.dp)) {
+                                if(status.isNotEmpty()) NexioText(status,style=NexioTheme.textStyles.footnote1,
+                                    color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+                                if(caption.isNotEmpty()) NexioText(caption,style=NexioTheme.textStyles.body2,
+                                    color=NexioTheme.colorScheme.onBackground)
+                            }
+                        }
+                    }
+                }
+            }
+            val bounds=FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            bounds.topMargin=(host.resources.displayMetrics.density*54).toInt()
+            host.addContentView(subtitles,bounds)
+            server.onWorldChanged=Runnable { ui.post { if(!dead) syncLoop() } }
         }
         if(read) server.onReply=java.util.function.Consumer { line ->
             ui.post {
-                if(foreground && !dead && !open && ChatSession.server===server) {
+                if(foreground && !dead && !open && !running && ChatSession.server===server) {
                     if(ready) speak(line)
                     else if(files.installed()) install(line)
                 }
@@ -87,8 +134,137 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         }
     }
 
-    fun inWorld(value:Boolean) { if(showButton && playing!=value) playing=value }
-    fun resume() { foreground=true }
+    fun inWorld(value:Boolean) {
+        if(showButton && playing!=value) {
+            playing=value
+            syncLoop()
+        }
+    }
+    fun focus(value:Boolean) {
+        focused=value
+        syncLoop()
+    }
+    fun resume() {
+        foreground=true
+        focused=host.hasWindowFocus()
+        syncLoop()
+    }
+
+    private fun hasMic()=host.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
+
+    private fun enableAuto() {
+        if(!server.inWorld) {
+            hint="还没连接到世界，稍后再试。仍可单次听写。"
+            return
+        }
+        if(!hasMic()) {
+            requestedAuto=true
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        prefs.edit().putBoolean("hands_free",true).apply()
+        automatic=true
+        failed=false
+        close()
+    }
+
+    private fun disableAuto() {
+        automatic=false
+        prefs.edit().putBoolean("hands_free",false).apply()
+        stopLoop()
+    }
+
+    private fun canStart()=automatic && !dead && !failed && foreground && focused && playing &&
+        !open && server.inWorld && ChatSession.server===server && hasMic() && CallbackBridge.isGrabbing()
+
+    private fun syncLoop() {
+        ui.removeCallbacks(startWhenStable)
+        if(!canStart()) {
+            if(running) stopLoop()
+            return
+        }
+        if(!running) ui.postDelayed(startWhenStable,350)
+    }
+
+    private fun stopLoop() {
+        ui.removeCallbacks(startWhenStable)
+        ui.removeCallbacks(hideCaption)
+        running=false
+        cancelTurn()
+        status=""
+        caption=""
+        io.post(unload)
+    }
+
+    private fun startLoop() {
+        if(running || !canStart()) return
+        if(!ready) {
+            if(files.installed() && job==null) install()
+            return
+        }
+        running=true
+        listenAgain(0)
+    }
+
+    private fun listenAgain(delay:Long) {
+        if(!running || !canStart()) { stopLoop(); return }
+        val id=++turn
+        status="准备听你说话…"
+        ui.postDelayed({
+            if(id==turn && running) {
+                if(canStart()) captureNext(id) else stopLoop()
+            }
+        },delay)
+    }
+
+    private fun captureNext(id:Int) {
+        // Every handoff rechecks the session so an old decoder cannot reply after mute.
+        io.post {
+            fun live()=turn==id && server.inWorld && ChatSession.server===server && CallbackBridge.isGrabbing()
+            if(turn!=id) return@post
+            val result=runCatching {
+                HandsFreeCapture.capture(
+                    active={live()},
+                    listening={ui.post { if(turn==id) status=if(called) "免提中 · 先叫「黄豆」" else "免提中 · 我在听" }},
+                    decoding={ui.post { if(turn==id) status="正在听写…" }},
+                    idle={unload.run()},
+                    recognize={pcm,n-> VoiceNative.recognize(files.root.absolutePath,pcm,n)}
+                )
+            }
+            ui.post decoded@{
+                if(turn!=id) return@decoded
+                if(!canStart()) { stopLoop(); return@decoded }
+                if(result.isFailure || result.getOrNull()==null) {
+                    failed=true
+                    stopLoop()
+                    status="免提已暂停，点「语音」重试"
+                    return@decoded
+                }
+                val raw=result.getOrNull().orEmpty().filterNot { it.isWhitespace() }.take(160)
+                val named=raw.startsWith("黄豆") || raw.startsWith("Verity",true)
+                if(raw.none { it.isLetterOrDigit() } || (called && !named)) {
+                    listenAgain(100)
+                    return@decoded
+                }
+                val text=when {
+                    raw.startsWith("黄豆") -> raw.drop(2).trimStart('，',',','。')
+                    raw.startsWith("Verity",true) -> raw.drop(6).trimStart('，',',','。')
+                    else -> raw
+                }.ifBlank { "在吗" }
+                val line=server.fromPhone(text)
+                answer=line
+                ui.removeCallbacks(hideCaption)
+                caption=line.subtitle()
+                val done={ ok:Boolean ->
+                    if(running) {
+                        ui.postDelayed(hideCaption,if(read && ok) 2000L else 5500L)
+                        listenAgain(if(read && ok) 350L else 250L)
+                    }
+                }
+                if(read && line.speech().isNotBlank()) speak(line,done) else done(false)
+            }
+        }
+    }
     private fun cancelTurn() {
         turn++
         listening=false
@@ -97,12 +273,12 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     }
     fun pause() {
         foreground=false
-        cancelTurn()
-        io.post(unload)
+        stopLoop()
     }
     fun destroy() {
         dead=true
         server.onReply=null
+        server.onWorldChanged=null
         job?.stop()
         pause()
         worker.quitSafely()
@@ -129,7 +305,12 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     !ok -> "语音暂时没准备好。检查网络和剩余空间后重试，也可打字。"
                     else -> ""
                 }
-                if(ok && foreground && turn==id && read) (if(open) answer else first)?.let { speak(it) }
+                if(ok) syncLoop()
+                else if(automatic && !open) {
+                    failed=true
+                    status="语音准备失败，点「语音」重试"
+                }
+                if(ok && foreground && turn==id && read && !automatic) (if(open) answer else first)?.let { speak(it) }
             }
         }
     }
@@ -145,10 +326,11 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         if(read && ready) speak(line)
     }
 
-    private fun speak(line:LocalDialogue.Line) {
+    private fun speak(line:LocalDialogue.Line, finished:((Boolean)->Unit)?=null) {
         if(!foreground || dead || listening || !ready || line.speech().isBlank()) return
         val id=++turn
         hint="黄豆正在准备回答…"
+        if(running) status="黄豆在想…"
         io.post {
             if(id!=turn) return@post
             io.removeCallbacks(unload)
@@ -160,7 +342,12 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 if(id==turn) play(id,audio,rate[0])
             }.isSuccess
             io.postDelayed(unload,30000)
-            ui.post { if(turn==id) hint=if(ok) "" else "暂时无法播放原声，可以看文字。" }
+            ui.post {
+                if(turn==id) {
+                    hint=if(ok) "" else "暂时无法播放原声，可以看文字。"
+                    finished?.invoke(ok)
+                }
+            }
         }
     }
 
@@ -174,7 +361,10 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         try {
             if(turn!=id) return
             track.play()
-            ui.post { if(turn==id) hint="黄豆在说话…" }
+            ui.post { if(turn==id) {
+                hint="黄豆在说话…"
+                if(running) status="黄豆"
+            } }
             var offset=0
             while(offset<audio.size && turn==id) {
                 val n=track.write(audio,offset,minOf(1024,audio.size-offset),AudioTrack.WRITE_BLOCKING)
@@ -251,7 +441,10 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
 
     private fun close() {
         open=false
+        requestedAuto=false
+        status=""
         cancelTurn()
+        syncLoop()
     }
 
     @Composable private fun progress(active:Transfer) {
@@ -283,6 +476,13 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                 val active=job
                 if(active!=null) progress(active)
                 else if(!ready) Button({install()},Modifier.fillMaxWidth()) { NexioText("准备离线语音 · 32 MB") }
+                if(ready && !listening) {
+                    NexioText("同意后，每次进入世界自动开麦。说完停一下就会回复，旁人的话也可能被听到。仅在本机处理，不保存录音，不发到公屏。点「关麦」可取消自动开启。",
+                        style=NexioTheme.textStyles.footnote1)
+                    Button({enableAuto()},Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColorsPrimary()) {
+                        NexioText("同意并开启免提")
+                    }
+                }
                 TextField(value=draft,onValueChange={if(!listening) draft=it},label="想对我说什么？",singleLine=true,maxLength=160,modifier=Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(ready) Button({if(listening) finish=true else listen()},Modifier.weight(1f),enabled=!decoding) {

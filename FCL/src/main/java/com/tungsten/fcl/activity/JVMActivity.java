@@ -387,6 +387,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
+        if (voice != null) voice.inWorld(false);
         fclBridge.setSurfaceDestroyed(true);
         gameSurface = null;
         if (adaptive != null) adaptive.reset();
@@ -552,6 +553,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (voice != null) voice.focus(hasFocus);
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_FOCUSED, hasFocus ? 1 : 0);
         // 启动器自身的弹窗（快捷输入、发送键值等）会短暂抢走窗口焦点，游戏此时仍在运行，
         // 不能转发失焦，否则游戏的“失去焦点时暂停”会弹出暂停菜单；真正的失焦跟随 onPause 转发

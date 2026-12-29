@@ -30,6 +30,8 @@ final class DialogServer extends NanoHTTPD {
     }
 
     volatile java.util.function.Consumer<LocalDialogue.Line> onReply;
+    volatile boolean inWorld;
+    volatile Runnable onWorldChanged;
 
     LocalDialogue.Line fromPhone(String text) {
         JsonObject input = new JsonObject();
@@ -60,9 +62,17 @@ final class DialogServer extends NanoHTTPD {
     }
 
     @Override public Response serve(IHTTPSession request) {
-        if (request.getMethod()!=Method.POST || !"/v1/chat/completions".equals(request.getUri()) ||
+        if (request.getMethod()!=Method.POST ||
                 !("Bearer "+secret).equals(request.getHeaders().get("authorization")))
             return reject(Response.Status.FORBIDDEN);
+        String uri=request.getUri();
+        if ("/v1/world/enter".equals(uri) || "/v1/world/leave".equals(uri)) {
+            inWorld=uri.endsWith("/enter");
+            Runnable notify=onWorldChanged;
+            if (notify!=null) notify.run();
+            return newFixedLengthResponse(Response.Status.OK,MIME_PLAINTEXT,"ok");
+        }
+        if (!"/v1/chat/completions".equals(uri)) return reject(Response.Status.FORBIDDEN);
         JsonArray messages;
         try {
             int size=Integer.parseInt(request.getHeaders().get("content-length"));

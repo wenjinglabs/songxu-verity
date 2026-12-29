@@ -136,17 +136,32 @@ internal fun ChatSettings(host: MainActivity) {
     var chat by remember { mutableStateOf(prefs.getBoolean("local_chat", true)) }
     var read by remember { mutableStateOf(prefs.getBoolean("read_aloud", true)) }
     var mic by remember { mutableStateOf(prefs.getBoolean("voice_button", true)) }
+    var handsFree by remember { mutableStateOf(prefs.getBoolean("hands_free", false)) }
+    DisposableEffect(prefs) {
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { p,key ->
+            if(key=="hands_free") handsFree=p.getBoolean("hands_free",false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    fun setOption(key:String, value:Boolean) {
+        val editor=prefs.edit().putBoolean(key,value)
+        if(!value) editor.putBoolean("hands_free",false)
+        editor.apply()
+    }
     var called by remember { mutableStateOf(prefs.getBoolean("called", false)) }
     Card(Modifier.fillMaxWidth()) {
         SwitchPreference(title="和 Verity 聊天", summary="使用本机台词，不用联网，不限次数。",
-            checked=chat, onCheckedChange={ chat=it; prefs.edit().putBoolean("local_chat",it).apply() })
+            checked=chat, onCheckedChange={ chat=it; setOption("local_chat",it) })
         if (chat) {
-            SwitchPreference(title="游戏里显示语音按钮", summary="点「语音」和我单独聊。首次使用时下载普通话听写包。",
-                checked=mic, onCheckedChange={ mic=it; prefs.edit().putBoolean("voice_button",it).apply() })
+            SwitchPreference(title="游戏里显示语音按钮", summary="进入世界点「语音」可开启免提，关闭这个按钮也会取消自动开麦。",
+                checked=mic, onCheckedChange={ mic=it; setOption("voice_button",it) })
+            if(mic && handsFree) SwitchPreference(title="进入世界自动开麦", summary="说完自动回复。关闭后可在游戏里点「语音」重新开启。",
+                checked=handsFree, onCheckedChange={ if(!it) setOption("hands_free",false) })
             SwitchPreference(title="朗读 Verity 的回复", summary="先在游戏里点「语音」准备语音包。黄豆说英语，字幕显示中文。",
                 checked=read, onCheckedChange={ read=it; prefs.edit().putBoolean("read_aloud",it).apply() })
         }
-        if (chat) SwitchPreference(title="叫名字才回复", summary="开启后，消息里要带上 Verity。",
+        if (chat) SwitchPreference(title="叫名字才回复", summary="免提时先说「黄豆」，打字聊天时带上 Verity。",
             checked=called, onCheckedChange={ called=it; prefs.edit().putBoolean("called", it).apply() })
     }
     if (chat) {

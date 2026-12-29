@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseName = "0.4.19"
+val releaseName = "0.4.20"
 val pins = layout.buildDirectory.dir("generated/engine")
 val core = rootProject.file("FCL/build/outputs/apk/preview/FCL-preview-$releaseName-arm64-v8a.apk")
 // Previous signed engines are release inputs, never packaged in the starter.
@@ -29,7 +29,7 @@ android {
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 34
-        versionCode = 1383
+        versionCode = 1384
         versionName = releaseName
     }
     buildTypes {
