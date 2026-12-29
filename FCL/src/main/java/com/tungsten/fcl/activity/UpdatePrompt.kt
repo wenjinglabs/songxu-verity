@@ -1,0 +1,206 @@
+package com.tungsten.fcl.activity
+
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.progressindicator.LinearProgressIndicator
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.tungsten.fcl.BuildConfig
+import kotlinx.coroutines.*
+
+internal class UpdatePrompt(private val host: MainActivity) {
+    private enum class Stage { IDLE, CHECKING, CURRENT, OFFER, GETTING, READY, PERMISSION, VERIFYING, ERROR }
+    private var stage by mutableStateOf(Stage.IDLE)
+    private var release by mutableStateOf<VerityRelease?>(null)
+    private var percent by mutableIntStateOf(0)
+    private var error by mutableStateOf("")
+    private var work: Job? = null
+    private var lastCheck: Long? = null
+    private var waitingForPermission = false
+    var visible by mutableStateOf(false)
+        private set
+
+    private val permission = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (waitingForPermission) {
+            waitingForPermission = false
+            if (host.packageManager.canRequestPackageInstalls()) install()
+            else stage = Stage.PERMISSION
+        }
+    }
+
+    fun resume() {
+        if (visible || work?.isActive == true || host.preparing || host.verityLaunch.isNotEmpty()) return
+        val elapsed = SystemClock.elapsedRealtime()
+        if (lastCheck?.let { elapsed - it < 30 * 60_000L } == true) return
+        checkLatest(false)
+    }
+
+    fun dismiss() {
+        visible = false
+        work?.cancel()
+        if (stage == Stage.GETTING || stage == Stage.VERIFYING) stage = Stage.OFFER
+        if (stage == Stage.CHECKING) stage = Stage.IDLE
+    }
+
+    private fun checkLatest(manual: Boolean) {
+        if (work?.isActive == true) {
+            if (manual) visible = true
+            return
+        }
+        lastCheck = SystemClock.elapsedRealtime()
+        visible = manual
+        stage = Stage.CHECKING
+        release = null
+        work = host.lifecycleScope.launch {
+            try {
+                val next = runInterruptible(Dispatchers.IO) {
+                    VerityUpdate.latest().also { VerityUpdate.clean(host, it) }
+                }
+                if (next == null) {
+                    stage = Stage.CURRENT
+                } else {
+                    release = next
+                    stage = Stage.OFFER
+                    if (VerityUpdate.wifi(host) || VerityUpdate.apk(host, next).exists()) {
+                        download(next, auto = true)
+                    } else visible = true
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                lastCheck = null
+                error = "暂时检查不了更新，请稍后重试。"
+                stage = Stage.ERROR
+            }
+        }
+    }
+
+    private fun download(next: VerityRelease, auto: Boolean) {
+        stage = Stage.GETTING
+        percent = 0
+        val wifiOnly = auto
+        work = host.lifecycleScope.launch {
+            try {
+                runInterruptible(Dispatchers.IO) {
+                    VerityUpdate.prepare(host, next, wifiOnly) { percent = it }
+                }
+                stage = Stage.READY
+            } catch (e: CancellationException) {
+                ensureActive()
+                stage = Stage.OFFER
+            } catch (e: Exception) {
+                error = when {
+                    e is VerityUpdate.InvalidApk -> "安装包校验没通过，请重新下载。"
+                    host.cacheDir.usableSpace < next.item.bytes() -> "手机空间不足，腾出一些空间后再试。"
+                    else -> "下载中断了，重试可以接着下载。"
+                }
+                stage = Stage.ERROR
+            }
+            visible = true
+        }
+    }
+
+    private fun install() {
+        val next = release ?: return
+        if (!host.packageManager.canRequestPackageInstalls()) {
+            stage = Stage.PERMISSION
+            return
+        }
+        stage = Stage.VERIFYING
+        work = host.lifecycleScope.launch {
+            try {
+                runInterruptible(Dispatchers.IO) { VerityUpdate.verify(host, next) }
+                stage = Stage.READY
+                if (!host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                val uri = FileProvider.getUriForFile(host, host.packageName + ".provider", VerityUpdate.apk(host, next))
+                host.startActivity(Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                visible = false
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                error = if (e is VerityUpdate.InvalidApk) "安装包校验没通过，请重新下载。" else "安装页没能打开，请再试一次。"
+                stage = Stage.ERROR
+            }
+        }
+    }
+
+    private fun requestPermission() {
+        try {
+            waitingForPermission = true
+            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + host.packageName)))
+        } catch (_: Exception) {
+            waitingForPermission = false
+            error = "请在手机设置里允许 Verity 安装应用，再回来重试。"
+            stage = Stage.ERROR
+        }
+    }
+
+    @Composable
+    fun ManualCheck() {
+        FlatTextButton("检查更新 · " + BuildConfig.VERSION_NAME, { checkLatest(true) },
+            Modifier.fillMaxWidth(), textColor = NexioTheme.colorScheme.primary)
+    }
+
+    @Composable
+    fun Dialog() {
+        if (!visible) return
+        val next = release
+        val title = if (next == null) "检查更新" else "Verity " + next.version
+        val message = when (stage) {
+            Stage.CHECKING -> "正在检查新版本…"
+            Stage.CURRENT -> "已经是最新版本了。"
+            Stage.OFFER -> "发现新版本，约 ${next?.sizeMB} MB。现在下载可能会用手机流量。"
+            Stage.GETTING -> "正在下载更新 $percent%"
+            Stage.READY -> "新版本已准备好。更新会保留你的角色和存档。"
+            Stage.PERMISSION -> "请在下一页允许 Verity 安装应用，打开后返回这里继续。"
+            Stage.VERIFYING -> "正在检查安装包…"
+            Stage.ERROR -> error
+            Stage.IDLE -> return
+        }
+        val action = when (stage) {
+            Stage.OFFER -> "下载更新"
+            Stage.READY -> "安装更新"
+            Stage.PERMISSION -> "去允许"
+            Stage.ERROR -> "重试"
+            else -> null
+        }
+        OverlayDialog(show = true, title = title, onDismissRequest = ::dismiss) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                NexioText(message, style = NexioTheme.textStyles.body2)
+                if (stage == Stage.GETTING) LinearProgressIndicator(Modifier.fillMaxWidth(), percent / 100f)
+                if (action != null) Button({
+                    when (stage) {
+                        Stage.OFFER -> next?.let { download(it, auto = false) }
+                        Stage.READY -> install()
+                        Stage.PERMISSION -> requestPermission()
+                        Stage.ERROR -> if (next != null) download(next, auto = false) else checkLatest(true)
+                        else -> Unit
+                    }
+                }, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColorsPrimary()) { NexioText(action) }
+                Button(::dismiss, Modifier.fillMaxWidth()) {
+                    NexioText(when (stage) {
+                        Stage.CURRENT -> "知道了"
+                        Stage.CHECKING, Stage.GETTING, Stage.VERIFYING -> "取消"
+                        else -> "下次再说"
+                    })
+                }
+            }
+        }
+    }
+}

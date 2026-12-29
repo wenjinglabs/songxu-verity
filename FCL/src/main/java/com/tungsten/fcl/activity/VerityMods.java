@@ -1,0 +1,37 @@
+package com.tungsten.fcl.activity;
+
+import java.io.*;
+import com.tungsten.fcl.activity.ResourcePool.Item;
+import java.nio.file.*;
+import java.security.*;
+import java.util.function.Consumer;
+
+public final class VerityMods {
+    private static final Item[] files = {
+        new Item("verity-6.0.0.jar", 256881551,
+            "https://cdn.modrinth.com/data/on1Y0osD/versions/BAk03uPV/verity-6.0.0.jar",
+            "22384b084383b0f6e6eb6b8d6de201068ea7ba3674ea37b742f4688a5bf18d9ae970f9c08b69337d2b8b3cef03359f412ea40543fb507b107cf833b459086b08"),
+        new Item("geckolib-forge-1.20.1-4.8.6.jar", 1045192,
+            "https://cdn.modrinth.com/data/8BmcQJ2H/versions/l8N3pwg6/geckolib-forge-1.20.1-4.8.6.jar",
+            "48492c749e3ef4ed12ee4211430e51b67c4aa05ac022fe18b498686769b430b2de925966b6739d6f277fa8c25dc92028892e4e4259d90f1816ce1415cd37113e"),
+        new Item("yet_another_config_lib_v3-3.6.6+1.20.1-forge.jar", 1105891,
+            "https://cdn.modrinth.com/data/1eAoo2KR/versions/sCWgXDYQ/yet_another_config_lib_v3-3.6.6%2B1.20.1-forge.jar",
+            "7fdd923ae94c1ada9bf0524f21cdfbb4f870ea93b26d02f369829585892fc5a2f61e60f43a6686ee611ff11bde8f123f178279e2de453c8fb320264153a0e8d9")
+    };
+
+    public static boolean present(File root) {
+        for (Item item : files)
+            if (new File(root, "mods/" + item.name()).length() != item.bytes()) return false;
+        return true;
+    }
+
+    public static synchronized void prepare(File root, Consumer<String> report) throws Exception {
+        ResourcePool.download(new File(root, "mods"), files, report);
+        File options = new File(root, "options.txt");
+        if (options.createNewFile()) {
+            try (Writer out = new FileWriter(options)) {
+                out.write("lang:zh_cn\nrenderDistance:5\nsimulationDistance:5\nparticles:1\nmaxFps:60\n");
+            }
+        }
+    }
+}
