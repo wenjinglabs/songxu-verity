@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseName = "0.4.0"
+val releaseName = "0.4.1"
 val pins = layout.buildDirectory.dir("generated/engine")
 val core = rootProject.file("FCL/build/outputs/apk/preview/FCL-preview-$releaseName-arm64-v8a.apk")
 val pinEngine = tasks.register<Exec>("pinEngine") {
@@ -24,7 +24,7 @@ android {
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 34
-        versionCode = 1364
+        versionCode = 1365
         versionName = releaseName
     }
     buildTypes {

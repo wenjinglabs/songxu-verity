@@ -1,4 +1,4 @@
-# 嵩序 Verity · Android 0.4.0 轻量测试版
+# 嵩序 Verity · Android 0.4.1 轻量测试版
 
 基于 [FCL](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，保留上游 GPL 许可和版权说明。协议、运行库、首页、角色、键位选择、设置与启动检查使用 [NexioUI 0.1.7](https://github.com/HaoZai000/NexioUI)。游戏内触控和崩溃诊断沿用 FCL。非官方发行。
 
