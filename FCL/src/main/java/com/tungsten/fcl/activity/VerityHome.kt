@@ -277,7 +277,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             Card(Modifier.fillMaxWidth()) {
                                 BasicComponent(title="第一次玩",summary="点「开始游戏」，等手机转成横屏。选「单人游戏」，再点「创建新的世界」。")
                                 BasicComponent(title="继续玩",summary="打开「单人游戏」，选上次的世界。")
-                                BasicComponent(title="移动和转身",summary="拖动左下角的摇杆移动，松手停下。滑动空白处转身，前进时按「疾跑」，点「潜行」可切换蹲下和站起。")
+                                BasicComponent(title="移动和转身",summary="轻推摇杆走路，向正前方推到底自动疾跑，收回一点恢复走路，松手停下。滑动空白处转身，点「潜行」切换蹲下和站起。")
                                 BasicComponent(title="怎么用手电筒？",summary="选中手电筒，对着空处轻点「互动」开灯或关灯。点「换手」把灯放到副手，主手就能拿工具。")
                                 BasicComponent(title="怎么和黄豆互动？",summary="拿着黄豆，对着空处点「互动」可以把它抛出去。「丢弃」要长按，避免误碰。")
                                 BasicComponent(title="怎么用语音？",summary="进入世界点「开麦」，准备好语音包后点「同意并开启免提」。以后进世界自动开麦，说完停一下，黄豆会用英语回答，画面上有中文字幕。点绿色的「关麦」取消自动开启。")

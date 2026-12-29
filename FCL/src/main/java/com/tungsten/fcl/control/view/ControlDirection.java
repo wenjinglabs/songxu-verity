@@ -364,7 +364,8 @@ public class ControlDirection extends RelativeLayout implements CustomView {
 
     private void refreshStyle(ControlDirectionData data) {
         showStickGuide = data.getStyle().getStyleType() == ControlDirectionStyle.Type.ROCKER
-                && "黄豆摇杆 · 移动".equals(data.getStyle().getName());
+                && ("黄豆摇杆 · 移动".equals(data.getStyle().getName())
+                || "黄豆快跑 · 移动".equals(data.getStyle().getName()));
         int viewSize = getSize();
         if (data.getStyle().getStyleType() == ControlDirectionStyle.Type.BUTTON) {
             drawableNormal = new GradientDrawable();

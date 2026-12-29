@@ -140,7 +140,7 @@ internal fun PlaySettings(host: MainActivity) {
                 val original=Profiles.getSelectedProfile().getVersionSetting(VERITY_ID).controller
                 mutableStateOf(VerityControls.selected(host,original))
             }
-            SwitchPreference(title="黄豆探险键位",summary="左手摇杆移动，右手点中文按键。关闭后用原来的键位，下次进游戏生效。",
+            SwitchPreference(title="黄豆探险键位",summary="摇杆向前推到底自动疾跑。关闭后用原来的键位，下次进游戏生效。",
                 checked=explore, onCheckedChange={
                     explore=it
                     prefs.edit().putBoolean(VerityControls.OPTION, it).apply()

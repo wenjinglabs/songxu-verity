@@ -107,6 +107,7 @@ public class LwjglKeycodeMap {
         add(LwjglGlfwKeycode.KEY_F10, FCLKeycodes.KEY_F10);
         add(LwjglGlfwKeycode.KEY_F11, FCLKeycodes.KEY_F11);
         add(LwjglGlfwKeycode.KEY_F12, FCLKeycodes.KEY_F12);
+        add(LwjglGlfwKeycode.KEY_F13, FCLKeycodes.KEY_F13);
         add(LwjglGlfwKeycode.KEY_NUM_LOCK, FCLKeycodes.KEY_NUMLOCK);
         add(LwjglGlfwKeycode.KEY_KP_0, FCLKeycodes.KEY_KP0);
         add(LwjglGlfwKeycode.KEY_KP_1, FCLKeycodes.KEY_KP1);
