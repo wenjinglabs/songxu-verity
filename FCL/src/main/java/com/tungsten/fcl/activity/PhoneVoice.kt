@@ -63,7 +63,42 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     @Volatile private var turn=0
     @Volatile private var finish=false
     private var engine=0L // worker only
+    private var recognizer=0L // owned exclusively by OfflineVoice, including disposal
+    private val am=host.getSystemService(android.app.ActivityManager::class.java)
+    @Volatile private var trimRequested=false
+    private fun tight():Boolean {
+        val info=android.app.ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return am.isLowRamDevice || info.lowMemory || info.availMem-info.threshold < (384L shl 20)
+    }
+    private val dropRecognizer=Runnable {
+        if(recognizer!=0L) {
+            VoiceNative.disposeRecognizer(recognizer)
+            recognizer=0L
+        }
+    }
+    private fun transcribe(pcm:ShortArray,n:Int,continuous:Boolean):String? {
+        io.removeCallbacks(dropRecognizer)
+        val limited=trimRequested || tight()
+        if(limited) unload.run()
+        var keep=false
+        return try {
+            if(recognizer==0L) recognizer=VoiceNative.createRecognizer(files.root.absolutePath)
+            if(recognizer==0L) return null
+            val text=VoiceNative.decode(recognizer,pcm,n)
+            keep=continuous && text!=null && !limited && !trimRequested && !tight()
+            text
+        } finally {
+            if(keep) io.postDelayed(dropRecognizer,15000) else dropRecognizer.run()
+        }
+    }
+    fun trimVoiceMemory() {
+        trimRequested=true
+        io.post(unload)
+    }
     private val unload=Runnable {
+        trimRequested=false
+        dropRecognizer.run()
         if(engine!=0L) {
             VoiceNative.dispose(engine)
             engine=0L
@@ -228,7 +263,8 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     listening={ui.post { if(turn==id) status=if(called) "免提中 · 先叫「黄豆」" else "免提中 · 我在听" }},
                     decoding={ui.post { if(turn==id) status="正在听写…" }},
                     idle={unload.run()},
-                    recognize={pcm,n-> VoiceNative.recognize(files.root.absolutePath,pcm,n)}
+                    pressure={trimRequested},
+                    recognize={pcm,n-> transcribe(pcm,n,true)}
                 )
             }
             ui.post decoded@{
@@ -335,6 +371,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
             if(id!=turn) return@post
             io.removeCallbacks(unload)
             val ok=runCatching {
+                if(trimRequested || tight()) dropRecognizer.run()
                 if(engine==0L) engine=VoiceNative.create(files.ryan.absolutePath)
                 check(engine!=0L)
                 val rate=IntArray(1)
@@ -436,7 +473,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         }
         if(id!=turn || n<3200) return null
         ui.post { if(turn==id) { decoding=true; hint="正在听写…" } }
-        return VoiceNative.recognize(files.root.absolutePath,pcm,n)
+        return transcribe(pcm,n,false)
     }
 
     private fun close() {

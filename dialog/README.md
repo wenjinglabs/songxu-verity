@@ -39,3 +39,11 @@ cd -
 bash dialog/voice.sh ../voice
 python3 scripts/pack-voice.py ../voice
 ```
+
+## 0.4.21 性能适配
+
+客户端扩展仍以 Forge 47.3.19、Minecraft 1.20.1 的 SRG 名称和 Verity JE 6.0.0 为目标。构建 display.sh 时依赖目录需包含 Verity 6.0.0。IntroBlit 只替换片头画面的绘制资源，复用一张动态纹理，在单独线程预读下一帧。低档设备由启动器设置 songxu.compactEffects，缩放到 960 × 540 后上传。首次解码仍读取原始图片。关闭片头时回收专用资源。解码失败则回到原版绘制。
+
+LightTick 在每帧光束更新后检查是否需要重算区段。连续样本使用相同的中心块时提前退出，灯光改变后沿用原模组的区段合并与刷新。低档设备在光束数量不变时将重算间隔调到 75 毫秒，其他设备维持 50 毫秒。排查问题时可分别加 -Dsongxu.disableLightCache=true 和 -Dsongxu.disableIntroStream=true 关闭对应优化。
+
+中文免提识别器只由 OfflineVoice 线程持有。每段录音使用独立识别流。空闲时回收，关麦、离开世界、后台和系统内存压力也会触发清理。语音桥与 voice-parts.txt 必须来自同一次构建，旧的普通话模型和 Ryan 文件可以复用。

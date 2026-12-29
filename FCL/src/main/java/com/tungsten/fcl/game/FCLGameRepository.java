@@ -453,6 +453,9 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setRenderer(RendererManager.getRenderer(rendererId))
                 .setDebugLog(vs.isDebugLog());
 
+        if (PlayPerformance.VERSION.equals(version) && PlayPerformance.compactEffects(FCLApp.getAppContext())) {
+            builder.getJavaArguments().add("-Dsongxu.compactEffects=true");
+        }
         if (PlayPerformance.VERSION.equals(version) && FCLApp.getAppContext()
                 .getSharedPreferences("play_options", 0).getBoolean("large_gui", true)) {
             builder.getJavaArguments().add("-Dsongxu.largeGui=true");

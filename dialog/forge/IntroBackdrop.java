@@ -13,6 +13,12 @@ public final class IntroBackdrop {
     }
 
     @SubscribeEvent
+    public void afterIntro(ScreenEvent.Closing event) {
+        if (event.getScreen().getClass().getName().equals("varmite.verity.client.IntroVideoScreen"))
+            IntroFrames.close();
+    }
+
+    @SubscribeEvent
     public void beforeIntro(ScreenEvent.Render.Pre event) {
         var screen = event.getScreen();
         if (!screen.getClass().getName().equals("varmite.verity.client.IntroVideoScreen")) return;

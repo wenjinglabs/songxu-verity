@@ -17,7 +17,7 @@ internal object HandsFreeCapture {
 
     @SuppressLint("MissingPermission")
     fun capture(active:()->Boolean, listening:()->Unit, decoding:()->Unit,
-                idle:()->Unit, recognize:(ShortArray,Int)->String?):String? {
+                idle:()->Unit, pressure:()->Boolean, recognize:(ShortArray,Int)->String?):String? {
         val channel=AudioFormat.CHANNEL_IN_MONO
         val format=AudioFormat.ENCODING_PCM_16BIT
         val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,RATE,channel,format,
@@ -32,7 +32,7 @@ internal object HandsFreeCapture {
         var voiced=0
         var silence=0
         var floor=75.0
-        val releaseAt=SystemClock.elapsedRealtime()+30000
+        val releaseAt=SystemClock.elapsedRealtime()+15000
         var released=false
         try {
             if(!active()) return null
@@ -54,7 +54,7 @@ internal object HandsFreeCapture {
                 for(sample in frame) energy+=sample*sample
                 val rms=sqrt(energy.toDouble()/FRAME)
                 if(size==0) {
-                    if(!released && SystemClock.elapsedRealtime()>=releaseAt) {
+                    if(pressure() || (!released && SystemClock.elapsedRealtime()>=releaseAt)) {
                         released=true
                         idle()
                     }

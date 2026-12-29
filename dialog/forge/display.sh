@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 src="$root/dialog/forge"
 out="$root/dialog/build/display"
 mkdir -p "$out/META-INF"
-javac --release 17 -proc:none -encoding UTF-8 -cp "$1/*" -d "$out" "$src/IntroBackdrop.java"
+javac --release 17 -proc:none -encoding UTF-8 -cp "$1/*" -d "$out" "$src/IntroBackdrop.java" "$src/IntroFrames.java" "$src/LightBudget.java"
 cp "$src/display.toml" "$out/META-INF/mods.toml"
 cp "$src/pack.mcmeta" "$out/pack.mcmeta"
 bash "$src/phone.sh" "$1/*"

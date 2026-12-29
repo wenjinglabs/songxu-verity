@@ -54,6 +54,11 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     private boolean resumedForPlay;
     private PhoneVoice voice;
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (voice != null && level >= TRIM_MEMORY_RUNNING_LOW) voice.trimVoiceMemory();
+    }
+
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率投票 */
     @Nullable
     private Surface gameSurface;

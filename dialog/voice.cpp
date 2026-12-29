@@ -20,9 +20,9 @@ struct Paths {
         return n>0 && n<sizeof model;
     }
 };
-extern "C" JNIEXPORT jstring JNICALL VOICE(recognize)(JNIEnv *env,jclass,jstring dir,jshortArray pcm,jint n) {
+extern "C" JNIEXPORT jlong JNICALL VOICE(createRecognizer)(JNIEnv *env,jclass,jstring dir) {
     Paths p;
-    if (n<1 || n>16000*12 || n>env->GetArrayLength(pcm) || !p.init(env,dir)) return nullptr;
+    if (!p.init(env,dir)) return 0;
     SherpaOnnxOnlineRecognizerConfig cfg{};
     cfg.feat_config.sample_rate=16000;
     cfg.feat_config.feature_dim=80;
@@ -33,8 +33,15 @@ extern "C" JNIEXPORT jstring JNICALL VOICE(recognize)(JNIEnv *env,jclass,jstring
     cfg.model_config.num_threads=1;
     cfg.model_config.provider="cpu";
     cfg.decoding_method="greedy_search";
-    const auto *r=SherpaOnnxCreateOnlineRecognizer(&cfg);
-    if (!r) return nullptr;
+    return reinterpret_cast<jlong>(SherpaOnnxCreateOnlineRecognizer(&cfg));
+}
+extern "C" JNIEXPORT void JNICALL VOICE(disposeRecognizer)(JNIEnv*,jclass,jlong ptr) {
+    if (ptr) SherpaOnnxDestroyOnlineRecognizer(reinterpret_cast<const SherpaOnnxOnlineRecognizer*>(ptr));
+}
+extern "C" JNIEXPORT jstring JNICALL VOICE(decode)(JNIEnv *env,jclass,jlong ptr,jshortArray pcm,jint n) {
+    const auto *r=reinterpret_cast<const SherpaOnnxOnlineRecognizer*>(ptr);
+    if (!r || !pcm || n<1 || n>16000*12 || n>env->GetArrayLength(pcm)) return nullptr;
+    // The model lives across nearby turns, but the decoder state and PCM never do.
     jstring result=nullptr;
     const auto *s=SherpaOnnxCreateOnlineStream(r);
     if (s) {
@@ -58,7 +65,6 @@ extern "C" JNIEXPORT jstring JNICALL VOICE(recognize)(JNIEnv *env,jclass,jstring
         }
         SherpaOnnxDestroyOnlineStream(s);
     }
-    SherpaOnnxDestroyOnlineRecognizer(r);
     return result;
 }
 extern "C" JNIEXPORT jlong JNICALL VOICE(create)(JNIEnv *env,jclass,jstring dir) {

@@ -49,6 +49,8 @@ public final class PlayPerformance {
         return new PlayPerformance(tier, heap, tier >= 2 && !warm);
     }
 
+    public static boolean compactEffects(Context context) { return read(context).height <= 480; }
+
     public static int heapMiB(Context context) {
         return read(context).heap;
     }
