@@ -432,6 +432,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     protected void onPause() {
         resumedForPlay = false;
+        RoomSession.pause(this);
         if (voice != null) voice.pause();
         if (thermalMonitor != null) thermalMonitor.reset();
         if (menu != null) {

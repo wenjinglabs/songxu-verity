@@ -12,6 +12,14 @@ public class HudProbe {
         var f = link.current;
         return f.ready() && f.code().equals(value) && f.caption().isEmpty();
     }
+    public boolean joining(int port) {
+        var f=link.current;
+        return f.phase().equals("join") && f.joinPort()==port && !f.ready() && f.code().isEmpty() && !f.host();
+    }
+    public boolean publish() {
+        var f=link.current;
+        return f.phase().equals("publish") && f.host() && !f.ready() && f.joinPort()==0;
+    }
     public boolean guest() {
         var f = link.current;
         return f.phase().equals("guest") && !f.host() && f.code().isEmpty();

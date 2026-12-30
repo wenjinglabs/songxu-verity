@@ -6,9 +6,17 @@ import java.nio.file.*;
 
 /** Read-only local companion feed. No disk or socket I/O on Minecraft's render thread. */
 final class HudLink {
-    record Frame(String provider, String phase, String code, String voice, String caption) {
-        boolean host() { return phase.equals("host") || phase.equals("ready"); }
-        boolean ready() { return phase.equals("ready") && !code.isBlank(); }
+    record Frame(String provider, String phase, String payload, String voice, String caption) {
+        boolean host() { return phase.equals("host") || phase.equals("publish") || phase.equals("ready"); }
+        String code() { return phase.equals("ready") ? payload : ""; }
+        boolean ready() { return !code().isBlank(); }
+        int joinPort() {
+            if (!phase.equals("join") || payload.length() > 5) return 0;
+            try {
+                int port = Integer.parseInt(payload);
+                return port > 0 && port <= 65535 && Integer.toString(port).equals(payload) ? port : 0;
+            } catch (NumberFormatException badPort) { return 0; }
+        }
     }
     static final Frame EMPTY = new Frame("", "", "", "", "");
     volatile Frame current = EMPTY;

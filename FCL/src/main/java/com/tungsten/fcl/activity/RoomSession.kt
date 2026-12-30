@@ -33,6 +33,9 @@ internal object RoomSession {
     private var invite by mutableStateOf("")
     private var live by mutableStateOf(false)
     private var copied by mutableStateOf(false)
+    private var foreground by mutableStateOf(false)
+    private var allowPublish by mutableStateOf(false)
+    private var guestPort by mutableIntStateOf(0)
     private var pending=false
     private var generation=0
     @Volatile private var token=0
@@ -66,11 +69,17 @@ internal object RoomSession {
         val room = plan ?: return Triple("", "", "")
         val phase = when {
             !live -> "offline"
-            room.invitation != null -> "guest"
+            room.invitation != null -> if (foreground && guestPort > 0) "join" else "guest"
             invite.isNotBlank() -> "ready"
+            foreground && allowPublish -> "publish"
             else -> "host"
         }
-        return Triple(room.provider.label, phase, if (phase == "ready") invite else "")
+        val payload = when (phase) {
+            "ready" -> invite
+            "join" -> guestPort.toString()
+            else -> ""
+        }
+        return Triple(room.provider.label, phase, payload)
     }
 
     @JvmStatic fun hasPlan()=plan!=null
@@ -97,8 +106,14 @@ internal object RoomSession {
         activity.addContentView(overlay,LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT))
     }
 
+    @JvmStatic fun pause(activity:JVMActivity) {
+        if (owner===activity) foreground=false
+    }
+
     @JvmStatic fun resume(activity:JVMActivity) {
-        if (owner!==activity || !pending) return
+        if (owner!==activity) return
+        foreground=true
+        if (!pending) return
         pending=false
         start(activity)
     }
@@ -106,6 +121,8 @@ internal object RoomSession {
     private fun start(activity:JVMActivity) {
         val next=plan ?: return
         val id=++generation
+        allowPublish=false
+        guestPort=0
         live=true
         invite=""
         copied=false
@@ -114,8 +131,10 @@ internal object RoomSession {
         running=scope.launch {
             try {
                 if(next.provider==RoomProvider.SONGXU) {
-                    SongxuRoom.run(activity,next,name ?: throw RoomFailure("请先选择游戏角色。")) { hint, code, popup ->
+                    SongxuRoom.run(activity,next,name ?: throw RoomFailure("请先选择游戏角色。")) { hint, code, popup, port ->
                         if (generation==id) {
+                            guestPort=port
+                            allowPublish=next.invitation==null && code.isEmpty()
                             invite=code
                             message=hint
                             if(popup && code.isNotBlank()) visible=!GameHud.connected
@@ -140,10 +159,12 @@ internal object RoomSession {
                     if (phase=="waiting" && (previous.isNotEmpty() || android.os.SystemClock.elapsedRealtime()-start>5000))
                         throw RoomFailure("联机已结束。")
                     if (phase=="exception") throw RoomFailure("暂时连不上。请检查网络和邀请码，确认房主仍在世界中。")
+                    allowPublish=next.invitation==null && phase=="host-scanning"
+                    guestPort=if (next.invitation!=null && phase=="guest-ok") RoomEndpoint.port(state.optString("url")) else 0
                     if (phase!="waiting" && phase!=previous) {
                         previous=phase
                         message=when (phase) {
-                            "host-scanning" -> "进入单人世界，点「菜单」→「对局域网开放」→「创建局域网世界」。开好后，在「邀请好友」或侧栏的联机菜单复制邀请码。"
+                            "host-scanning" -> "进入单人世界后自动开放。在「菜单 → 邀请好友」复制邀请码。"
                             "host-starting" -> "正在创建房间…"
                             "guest-starting","guest-connecting" -> "正在加入朋友的房间…"
                             "host-ok" -> {
@@ -155,8 +176,10 @@ internal object RoomSession {
                             }
                             "guest-ok" -> {
                                 joined=true
-                                android.widget.Toast.makeText(activity,"陶瓦已连接，请从多人游戏进入大厅",android.widget.Toast.LENGTH_LONG).show()
-                                "已加入房间。点「多人游戏」，刷新列表，进入陶瓦联机大厅。"
+                                if (guestPort==0) {
+                                    android.widget.Toast.makeText(activity,"请从「多人游戏」进入陶瓦联机大厅",android.widget.Toast.LENGTH_LONG).show()
+                                }
+                                "陶瓦已连接。若未自动进入，请在「多人游戏」中刷新并进入陶瓦联机大厅。"
                             }
                             else -> "正在连接陶瓦…"
                         }
@@ -212,6 +235,8 @@ internal object RoomSession {
 
     private fun stop() {
         ++generation
+        allowPublish=false
+        guestPort=0
         running?.cancel()
         running=null
         request?.reject()
@@ -232,6 +257,7 @@ internal object RoomSession {
         if(owner!==activity) return
         stop()
         pending=false
+        foreground=false
         plan?.takeIf { it.provider==RoomProvider.SONGXU }?.portFile?.delete()
         plan=null
         owner=null
@@ -246,7 +272,7 @@ internal object RoomSession {
                 host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(key,invite))
                 copied=true
             },
-            disconnect={stop();message="联机已断开。"},
+            disconnect={val hosting=plan?.invitation==null;stop();message=if(hosting) "房间已关闭。请退出世界以停止局域网共享。" else "联机已断开。"},
             retry={visible=false;start(host)})
     }
 }

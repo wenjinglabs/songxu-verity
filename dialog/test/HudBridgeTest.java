@@ -18,6 +18,11 @@ public class HudBridgeTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (RoomEndpoint.port("127.0.0.1")!=25565 || RoomEndpoint.port("127.0.0.1:49913")!=49913)
+            throw new AssertionError("local endpoint");
+        for (String url : new String[]{"", "127.0.0.1:0","127.0.0.1:65536","127.0.0.1:+9","127.0.0.1:-1",
+                "127.0.0.1:12/path", "127.0.0.1.example:1234", "192.168.1.1:25565","localhost:80",null})
+            if (RoomEndpoint.port(url)!=0) throw new AssertionError("non-local or malformed endpoint");
         Path path = Files.createTempDirectory("hud-test").resolve("endpoint");
         AtomicBoolean live = new AtomicBoolean();
         HudProbe probe = new HudProbe(path);
@@ -39,6 +44,12 @@ public class HudBridgeTest {
             if (!live.get() || !probe.ready("2P-TEST-CODE")) throw new AssertionError("heartbeat");
             server.publish("陶瓦联机","guest","","","");
             await("guest", probe::guest);
+            server.publish("陶瓦联机","join","25565","","");
+            await("local guest", () -> probe.joining(25565));
+            server.publish("嵩序联机","join","65536","","");
+            await("invalid port", () -> probe.joining(0));
+            server.publish("嵩序联机","publish","","","");
+            await("publish", probe::publish);
             server.publish("陶瓦联机","ready","test-terracotta","","");
             await("second code", () -> probe.ready("test-terracotta"));
         }

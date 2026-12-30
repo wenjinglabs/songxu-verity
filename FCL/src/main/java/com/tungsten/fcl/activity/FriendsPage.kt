@@ -151,12 +151,12 @@ internal fun FriendsPage(host:MainActivity, checking:Boolean, onStart:(RoomPlan)
     }
     val key=if(song) "联机码" else "邀请码"
     Card(width) {
-        BasicComponent(title="我来当房主",summary="开始联机，进入单人世界，点「菜单」→「邀请好友」→「对局域网开放」。点「创建局域网世界」，再回到「邀请好友」复制${key}。")
+        BasicComponent(title="我来当房主",summary="进单人世界后自动开放。在「菜单 → 邀请好友」复制${key}。")
     }
     if (song) SwitchPreference(title="双人备用线路", summary="普通线路连不上时再开。仅限房主和一位朋友。", checked=duoHost, onCheckedChange={duoHost=it})
     Button({review(null)},width,colors=ButtonDefaults.buttonColorsPrimary()){ NexioText("创建房间") }
     Card(width) {
-        BasicComponent(title="加入朋友的房间",summary=if(song) "填码后开始联机，在「多人游戏」里进入「嵩序房间」。" else "填入邀请码。连上后，在「多人游戏」里刷新并进入陶瓦联机大厅。")
+        BasicComponent(title="加入朋友的房间",summary="填入${key}并确认，游戏启动后会自动进入朋友的房间。")
     }
     TextField(value=invitation,onValueChange={invitation=it},label=if(song) "朋友的联机码（含前缀）" else "朋友的邀请码",
         singleLine=true,maxLength=if(song) 32 else 512,modifier=width)
@@ -174,6 +174,10 @@ internal fun FriendsPage(host:MainActivity, checking:Boolean, onStart:(RoomPlan)
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Column(width.weight(1f, fill=false).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                NexioText(if(confirm?.invitation==null)
+                    "本次进入的第一个单人世界将自动对局域网开放。同一网络的设备也可能加入。退出世界后停止共享。"
+                    else "游戏启动后会自动连接这间房。若未进入，可在「多人游戏」中选择房间。",
+                    style=text.body2,color=colors.onSurface)
                 NexioText(if(confirm?.duo==true) "双人备用房仅限 2 人，最长 6 小时。双方需更新至支持双人备用的版本。"
                     else if(song) "每间最多 5 人，最长 6 小时。请和朋友使用不同的游戏名。"
                     else "首次使用需下载约 4 MB。陶瓦需要系统 VPN 授权，可能断开你正在使用的其他 VPN。",
@@ -191,7 +195,7 @@ internal fun FriendsPage(host:MainActivity, checking:Boolean, onStart:(RoomPlan)
                         onStart(plan)
                     }
                 }
-            },width,enabled=confirm!=null,colors=ButtonDefaults.buttonColorsPrimary()){NexioText("同意并开始联机")}
+            },width,enabled=confirm!=null,colors=ButtonDefaults.buttonColorsPrimary()){NexioText(if(confirm?.invitation==null) "同意并自动开房" else "同意并加入房间")}
             Button({confirm=null},width){NexioText("取消")}
         }
     }

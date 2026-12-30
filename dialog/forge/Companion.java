@@ -18,6 +18,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /** Client only. SRG names for 1.20.1, Forge 47.3.19. */
 public final class Companion {
     private static final int GOLD = 0xffffd678, WHITE = 0xfff5f6fc, SOFT = 0xffc4cddd;
+    private final RoomAuto auto = new RoomAuto();
     private final HudLink link;
     private String announced = "", lastText = "";
     private long noticeEnds;
@@ -27,6 +28,14 @@ public final class Companion {
     Companion(Path endpoint) {
         link = new HudLink(endpoint);
         link.start();
+    }
+
+    @SubscribeEvent public void tick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+        if (event.phase == net.minecraftforge.event.TickEvent.Phase.END) auto.tick(game(), link.current);
+    }
+
+    @SubscribeEvent public void leave(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        auto.leave();
     }
 
     // Leave all vanilla and modded actions in place, including LAN and player reporting.
@@ -112,7 +121,7 @@ public final class Companion {
         }
         private boolean canShare(HudLink.Frame frame) {
             var server = game().m_91092_();
-            return frame.phase().equals("host") && server != null && !server.m_6992_();
+            return frame.host() && !frame.ready() && server != null && !server.m_6992_();
         }
         private void act() {
             HudLink.Frame frame = link.current;

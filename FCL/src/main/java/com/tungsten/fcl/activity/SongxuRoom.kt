@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import okhttp3.*
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import okio.buffer
 import okio.source
 import java.io.*
@@ -58,16 +59,16 @@ internal object SongxuRoom {
         }
     }
 
-    private suspend fun notify(callback:(String,String,Boolean)->Unit,hint:String,code:String="",popup:Boolean=false) =
-        withContext(Dispatchers.Main.immediate){callback(hint,code,popup)}
+    private suspend fun notify(callback:(String,String,Boolean,Int)->Unit,hint:String,code:String="",popup:Boolean=false,port:Int=0) =
+        withContext(Dispatchers.Main.immediate){callback(hint,code,popup,port)}
 
-    suspend fun run(ctx:Context,plan:RoomPlan,name:String,callback:(String,String,Boolean)->Unit)=withContext(Dispatchers.IO){
+    suspend fun run(ctx:Context,plan:RoomPlan,name:String,callback:(String,String,Boolean,Int)->Unit)=withContext(Dispatchers.IO){
         val idFile=File(ctx.noBackupFilesDir,"room-install-id")
         val id=idFile.takeIf{ it.isFile }?.readText()?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
             ?: UUID.randomUUID().toString().replace("-","").also { idFile.writeText(it) }
         val pin=plan.invitation?.takeLast(8)
         if(pin==null){
-            notify(callback,"进入单人世界，点「菜单」→「对局域网开放」→「创建局域网世界」。开好后，在「邀请好友」或侧栏的联机菜单复制联机码。")
+            notify(callback,"进入单人世界后自动开放。在「菜单 → 邀请好友」复制联机码。")
             val port=withTimeoutOrNull(30*60*1000L){
                 var value:Int?=null
                 while(value==null){delay(700);value=readPort(plan.portFile)}
@@ -76,18 +77,18 @@ internal object SongxuRoom {
             host(plan.portFile,port,"$name $id",plan.duo,callback)
         } else {
             try {
-                Wire("JOIN $pin $name $id",plan.duo).use { wire->
+                Wire("JOIN2 $pin $name $id",plan.duo).use { wire->
                     check(wire.next()=="READY")
                     ServerSocket(0,1,local).use { entrance->
                         entrance.soTimeout=500
                         plan.portFile.writeText(entrance.localPort.toString())
-                        notify(callback,"在「多人游戏」里点「嵩序房间」。没看到时，退出多人游戏再打开。",popup=true)
+                        notify(callback,"将自动进入房间。若未进入，请在「多人游戏」中选择「嵩序房间」。", port=entrance.localPort)
                         while(isActive){
                             wire.checkOpen()
                             val socket=try{entrance.accept()}catch(_:SocketTimeoutException){continue}
                             socket.use {
                                 plan.portFile.delete()
-                                bridge(socket,wire)
+                                bridge(socket,wire,false)
                             }
                             break
                         }
@@ -100,8 +101,8 @@ internal object SongxuRoom {
 
     private fun readPort(file:File)=runCatching { file.readText().toInt().takeIf{it in 1..65535} }.getOrNull()
 
-    private suspend fun host(file:File,port:Int,identity:String,duo:Boolean,callback:(String,String,Boolean)->Unit)=coroutineScope {
-        Wire("HOST $identity",duo).use { control->
+    private suspend fun host(file:File,port:Int,identity:String,duo:Boolean,callback:(String,String,Boolean,Int)->Unit)=coroutineScope {
+        Wire("HOST2 $identity",duo).use { control->
             val reply=control.next() as String
             check(reply.matches(Regex("ROOM [A-HJ-NP-Z2-9]{8}")))
             val pin=reply.substringAfter(' ').chunked(4).joinToString("-")
@@ -115,7 +116,7 @@ internal object SongxuRoom {
                     try{
                         Socket().use { game->
                             game.connect(InetSocketAddress(local,port),2500)
-                            Wire("ACCEPT "+ticket.substringAfter(' '),duo).use { work->bridge(game,work) }
+                            Wire("ACCEPT "+ticket.substringAfter(' '),duo).use { work->bridge(game,work,true) }
                         }
                     }catch(e:CancellationException){throw e}
                      catch(_:Exception){ /* One visitor leaving must not close the other sessions. */ }
@@ -124,7 +125,27 @@ internal object SongxuRoom {
         }
     }
 
-    private suspend fun bridge(game:Socket,wire:Wire)=coroutineScope {
+    // The two directions stop using packet lengths at different points in login.
+    // Never parse or rewrite encrypted bytes (including encrypted packet lengths).
+    private class Login {
+        @Volatile private var challenge=false
+        @Volatile private var plain=false
+        fun lastFrame(packet:ByteString, fromServer:Boolean):Boolean {
+            if (plain) return false
+            val id=packet[0].toInt()
+            if (fromServer) {
+                if (id==2 || id==3) plain=true
+                if (id==1) {
+                    challenge=true
+                    return true
+                }
+            } else if (id==1 && challenge) return true
+            return false
+        }
+    }
+
+    private suspend fun bridge(game:Socket,wire:Wire,hosting:Boolean)=coroutineScope {
+        val login=Login()
         game.tcpNoDelay=true
         val input=game.source().buffer()
         val output=DataOutputStream(BufferedOutputStream(game.getOutputStream()))
@@ -139,7 +160,16 @@ internal object SongxuRoom {
                         require(i!=2)
                     }
                     require(size in 1..2097151)
-                    wire.send(input.readByteString(size.toLong()))
+                    val packet=input.readByteString(size.toLong())
+                    val last=login.lastFrame(packet,hosting)
+                    wire.send(packet)
+                    if (last) break
+                }
+                val chunk=ByteArray(32768)
+                while(isActive) {
+                    val n=input.read(chunk)
+                    if(n<0) break
+                    if(n>0) wire.send(chunk.toByteString(0,n))
                 }
             } catch(_:IOException) { /* local game closed */ }
             finally { wire.close() }
@@ -147,10 +177,18 @@ internal object SongxuRoom {
         try {
             while(isActive){
                 val packet=wire.next() as ByteString
+                val last=login.lastFrame(packet,!hosting)
                 var size=packet.size
                 while(size>=128){output.writeByte((size and 127) or 128);size=size ushr 7}
                 output.writeByte(size)
                 packet.write(output)
+                output.flush()
+                if(last) break
+            }
+            while(isActive) {
+                val chunk=wire.next() as ByteString
+                require(chunk.size in 1..32768)
+                chunk.write(output)
                 output.flush()
             }
         } finally {

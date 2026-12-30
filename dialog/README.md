@@ -62,15 +62,15 @@ DemonDraw 根据镜头距离选择网格。在普通视野下，靠近至 24、1
 
 PhoneVoice 在当前世界的前台会话内最多暂存三句，过滤两秒内相邻重复以及等待超过二十秒的台词。玩家正在讲话时优先听完并回复。空闲时释放录音器再播报，结束后延迟 350 毫秒恢复免提。切后台、关麦和离开世界清空待播队列。
 
-## 游戏内邀请与语音提示（本地预览）
+## 游戏内邀请与语音提示
 
-在启动器选陶瓦或嵩序作为房主，进入单人存档后打开「菜单 → 邀请好友 → 对局域网开放」。游戏原有的「创建局域网世界」仍需房主确认。开好后重新进「邀请好友」查看或复制完整号码。普通游戏画面只提示房间已就绪。访客沿用多人游戏入口。系统剪贴板由游戏原有的 GLFW 桥接处理。旧版显示模组或连接失败时可用安卓侧栏的「功能 → 联机菜单」。
+启动器确认创建后，前台会话准备好时才发送 publish。RoomAuto 等首个单人世界加载完成后尝试开放一次，不自动开启作弊。访客仅在标题页收到 join 后连接 127.0.0.1 上的本地游戏端口一次。取消连接或离开该世界不重复执行。ready 仅用于邀请页面显示号码。断开中继后请退出世界以关闭局域网。
 
 安卓端继续负责联机、VPN、麦克风授权、识别和播放。启动参数 songxu.hud 指向私有缓存里的临时文件，文件只含本机端口和随机凭证。HudServer 只监听 127.0.0.1，验证后发送联机方式、状态、房主号码、语音状态和字幕，空闲时每三秒检查连接。HudLink 在后台接收，连接丢失后清空数据。普通界面隐藏时、暂停菜单内和聊天面板打开时不重复绘制字幕。需要再次查看联机信息时可以使用安卓侧栏。
 
 按原有流程用 JDK 17 和 Forge 47.3.19 对应的 SRG 依赖执行 display.sh。下列命令可在仓库根目录单独测试本机通信，不需要启动游戏。
 
 ```sh
-javac --release 17 -d dialog/build/hud-test FCL/src/main/java/com/tungsten/fcl/activity/HudServer.java dialog/forge/HudLink.java dialog/test/Hud*.java
+javac --release 17 -d dialog/build/hud-test FCL/src/main/java/com/tungsten/fcl/activity/HudServer.java FCL/src/main/java/com/tungsten/fcl/activity/RoomEndpoint.java dialog/forge/HudLink.java dialog/test/Hud*.java
 java -cp dialog/build/hud-test com.tungsten.fcl.activity.HudBridgeTest
 ```
