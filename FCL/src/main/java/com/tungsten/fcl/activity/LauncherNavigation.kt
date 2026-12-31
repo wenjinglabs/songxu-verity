@@ -7,7 +7,10 @@ import androidx.compose.ui.Modifier
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.*
+import com.haooz.nexioui.icon.extended.Contacts
+import com.haooz.nexioui.icon.extended.GridView
+import com.haooz.nexioui.icon.extended.Help
+import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
@@ -63,11 +66,12 @@ internal fun LauncherGlass(content: @Composable (GlassBackdrop) -> Unit) {
 internal fun LauncherTabs(tab: PlayPage, onTab: (PlayPage) -> Unit) {
     val items = remember {
         tabs.map { page ->
+            // Nexio 0.1.7 uses solid silhouettes for Home and ContactsCircle's person.
             val icon = when (page) {
-                PlayPage.Home -> NexioIcons.Home
-                PlayPage.Help -> NexioIcons.Help
-                PlayPage.Settings -> NexioIcons.Settings
-                PlayPage.Mine -> NexioIcons.ContactsCircle
+                PlayPage.Home -> NexioIcons.Regular.GridView
+                PlayPage.Help -> NexioIcons.Regular.Help
+                PlayPage.Settings -> NexioIcons.Regular.Settings
+                PlayPage.Mine -> NexioIcons.Regular.Contacts
                 else -> error("Unexpected root page")
             }
             BottomBarItem(icon, page.title)
