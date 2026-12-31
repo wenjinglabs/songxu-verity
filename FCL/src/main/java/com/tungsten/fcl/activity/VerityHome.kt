@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.text.font.FontWeight
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.*
 import com.haooz.nexioui.overlaydialog.OverlayDialog
@@ -405,7 +404,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 ProfileAvatar(cn.songxu.download.LocalAppearance.current.choice)
                                 Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
                                     NexioText(account.ifEmpty { nickname.ifBlank { "还没取名" } },
-                                        style=styles.title2, fontWeight=FontWeight.SemiBold, color=colors.onBackground)
+                                        style=styles.title2, color=colors.onBackground)
                                     NexioText(if (account.isEmpty()) "首次进入游戏时使用这个名字" else "当前游戏用户名",
                                         style=styles.body2, color=colors.onSurfaceVariantSummary)
                                 }

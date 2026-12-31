@@ -64,7 +64,7 @@ fun JourneyArt(playing: Boolean, online: Boolean = true) {
             }
             if (custom != null) Box(Modifier.matchParentSize().background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent,
-                    0.54f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color(0xA0000000))))
+                    0.54f to androidx.compose.ui.graphics.Color.Transparent, 1f to NexioDarkColorScheme.background.copy(alpha=0.7f))))
             NexioText("嵩序黄豆", modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
                 style=NexioTheme.textStyles.title1, color=if (picture==null) NexioTheme.colorScheme.onSurface else NexioDarkColorScheme.onBackground)
         }

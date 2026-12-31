@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.haooz.nexioui.colorpalette.ColorPalette
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
-import com.haooz.softglass.backdrop.backdrops.emptyBackdrop
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import cn.songxu.download.*
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -31,24 +29,28 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 
 @Composable
-private fun AppearancePicker(
+internal fun AppearancePicker(
     labels: List<String>,
     shortLabels: List<String>,
     selected: Int,
     select: (Int) -> Unit
 ) {
     // Nexio uses equal slots and a single line at 14sp. Scale the glyph, not the entire string.
-    val glyph = with(LocalDensity.current) { 14.sp.toDp() }
+    val labelSize = NexioTheme.textStyles.body2.fontSize
+    val glyph = with(LocalDensity.current) { labelSize.toDp() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val slot = (maxWidth - 8.dp) / labels.size
         val compact = slot < glyph * labels.maxOf { it.length } + 24.dp
-        SegmentedControl(
-            options = if (compact) shortLabels else labels,
-            selectedIndex = selected,
-            onSelect = select,
-            backdrop = remember { emptyBackdrop() },
-            modifier = Modifier.fillMaxWidth()
-        )
+        val currentSelect by rememberUpdatedState(select)
+        LauncherGlass { backdrop ->
+            SegmentedControl(
+                options = if (compact) shortLabels else labels,
+                selectedIndex = selected,
+                onSelect = { currentSelect(it) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

@@ -8,12 +8,8 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -126,12 +122,10 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     if(playing || open) NexioTheme(isDark=true) {
                         // Match FCL's 164 x 112 keys and top row, relative to the short edge.
                         val screenHeight=LocalConfiguration.current.screenHeightDp.dp
-                        val density=LocalDensity.current
                         val height=screenHeight*0.112f
                         val width=screenHeight*0.164f
                         val live=running || (automatic && !failed && hasMic() &&
                             server.inWorld && (ready || files.installed()))
-                        val ink=if(live) Color(0xFFBEFFE2) else Color(0xFFF4FAFF)
                         Button({
                             if(live) {
                                 disableAuto()
@@ -143,16 +137,11 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                             }
                         },modifier=Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
                             .padding(top=screenHeight*0.022f)
-                            .size(width,height)
-                            .border(1.dp,if(live) Color(0xFA68F3B5) else Color(0x94EBF8FF),CircleShape),
-                            minWidth=0.dp,minHeight=0.dp,cornerRadius=height/2f,
+                            .size(width,height),
+                            minWidth=0.dp,minHeight=0.dp,
                             insideMargin=PaddingValues(0.dp),
-                            colors=ButtonDefaults.buttonColors(
-                                color=if(live) Color(0xD907563D) else Color(0xA80B1520),
-                                contentColor=ink)) {
-                            val fontSize=with(density) { (height*0.34f).toSp() }
-                            NexioText(if(live) "关麦" else "开麦",color=ink,
-                                style=NexioTheme.textStyles.body2.copy(fontSize=fontSize,lineHeight=fontSize*1.3f))
+                            colors=if(live) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()) {
+                            NexioText(if(live) "关麦" else "开麦",style=NexioTheme.textStyles.body2)
                         }
                         if(open) panel()
                     }

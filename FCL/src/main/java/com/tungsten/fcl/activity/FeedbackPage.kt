@@ -60,14 +60,10 @@ private val categories=linkedMapOf("game" to "游戏","network" to "联机","upd
         }
     }
     Hint("选择遇到的问题")
-    categories.entries.chunked(3).forEach { row ->
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            row.forEach { (key,label)->
-                if(key==kind) Button({},Modifier.weight(1f),colors=ButtonDefaults.buttonColorsPrimary()){NexioText(label)}
-                else Button({kind=key},Modifier.weight(1f),enabled=!busy){NexioText(label)}
-            }
-        }
-    }
+    val options = categories.values.toList()
+    if (!busy) AppearancePicker(options, options, categories.keys.indexOf(kind)) { index ->
+        kind = categories.keys.elementAt(index)
+    } else Hint(categories.getValue(kind))
     TextField(value=note,onValueChange={if(!busy)note=it.take(1000)},label="做了什么？随后发生了什么？",singleLine=false,maxLength=1000,modifier=Modifier.fillMaxWidth())
     photo?.let { Image(it.first.asImageBitmap(),"待发送截图",Modifier.fillMaxWidth().heightIn(max=220.dp)) }
     Button({if(photo!=null)photo=null else runCatching{picker.launch("image/*")}.onFailure{result="无法打开相册。"}},Modifier.fillMaxWidth(),enabled=!busy) {

@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +76,10 @@ private enum class Outfit(val label:String,val accent:Int,val art:Cover,val icon
     Rose("晚霞玫瑰",0xFFC53268.toInt(),Cover.Second,Avatar.Link)
 }
 
+// The existing gold skin is the membership accent; use the same scheme in both modes.
+@Composable
+internal fun membershipScheme() = Appearance(style=Style.Custom, custom=Outfit.Gold.accent).scheme(NexioTheme.isDark)
+
 @Composable
 internal fun SkinOptions() {
     val ctx=LocalContext.current
@@ -114,7 +117,7 @@ internal fun SkinOptions() {
         horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         ProfileAvatar(choice)
         Column(Modifier.weight(1f)) {
-            NexioText("Premium 皮肤",style=text.title4,color=if (NexioTheme.isDark) Color(0xFFFFD584) else Color(0xFF855300))
+            NexioText("Premium 皮肤",style=text.title4,color=membershipScheme().primary)
             NexioText(if(offer==Offer.trial) "月卡限时免费 · 只改变启动器外观" else offer.note,
                 style=text.footnote1,color=colors.onSurfaceVariantSummary)
         }

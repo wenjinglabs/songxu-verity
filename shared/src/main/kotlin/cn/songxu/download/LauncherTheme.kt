@@ -76,7 +76,7 @@ data class Appearance(
             dividerLine=wash(base.dividerLine,0.15f), outline=wash(base.outline,0.16f),
             disabledPrimaryButton=wash(base.background,0.24f), disabledOnPrimaryButton=base.onSurfaceVariantSummary,
             disabledPrimarySlider=wash(base.background,0.25f), sliderKeyPointForeground=primary,
-            onSurfaceContainer=primary
+            onSurfaceContainer=base.onSurfaceContainer
         )
     }
 }

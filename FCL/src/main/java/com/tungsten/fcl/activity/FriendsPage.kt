@@ -3,18 +3,12 @@ package com.tungsten.fcl.activity
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cn.songxu.download.ComponentFiles
 import cn.songxu.download.ParallelFile
 import cn.songxu.download.Transfer
@@ -25,8 +19,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.BankCards
-import com.haooz.nexioui.icon.extended.CloudFill
-import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -51,11 +43,10 @@ internal enum class RoomProvider(val label:String) { TERRA("陶瓦联机"), SONG
 internal fun SongxuPremium(monthPass: Boolean) {
     val offer=Premium.offer
     val styles = NexioTheme.textStyles
-    val dark = monthPass || NexioTheme.isDark
-    val paper = if (dark) Color(0xFF2C261E) else Color(0xFFFFF5E0)
-    val gold = if (dark) Color(0xFFFFD584) else Color(0xFF855300)
-    val ink = if (dark) Color(0xFFFFF6E7) else Color(0xFF422E12)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(paper, ink),
+    val scheme = membershipScheme()
+    val gold = scheme.primary
+    val ink = scheme.onSurface
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(scheme.surface, ink),
         insideMargin = PaddingValues(if (monthPass) 20.dp else 16.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -65,17 +56,17 @@ internal fun SongxuPremium(monthPass: Boolean) {
                 Spacer(Modifier.width(8.dp))
                 NexioText(if (monthPass) "Premium 月卡" else "Premium",
                     style = if (monthPass) styles.title3 else styles.title4,
-                    color = gold, fontWeight = FontWeight.Bold)
+                    color = gold)
             }
-            Card(Modifier.align(Alignment.CenterVertically), cornerRadius = 20.dp,
+            Card(Modifier.align(Alignment.CenterVertically),
                 insideMargin = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-                colors = CardDefaults.defaultColors(Color(0xFFFFE2A4), Color(0xFF653E00))) {
-                NexioText(offer.badge, style = styles.footnote1, fontWeight = FontWeight.SemiBold)
+                colors = CardDefaults.defaultColors(scheme.tertiaryContainer, scheme.onTertiaryContainer)) {
+                NexioText(offer.badge, style = styles.footnote1)
             }
         }
         Spacer(Modifier.height(if (monthPass) 22.dp else 8.dp))
         if (monthPass) {
-            NexioText("嵩序联机 · 主题与皮肤", style = styles.title4, fontWeight = FontWeight.SemiBold)
+            NexioText("嵩序联机 · 主题与皮肤", style = styles.title4)
             Spacer(Modifier.height(6.dp))
             NexioText(offer.note, style = styles.body2, color = ink)
         } else {
@@ -115,28 +106,9 @@ internal fun FriendsPage(host:MainActivity, checking:Boolean, onStart:(RoomPlan)
     val colors=NexioTheme.colorScheme
     val text=NexioTheme.textStyles
     val width=Modifier.fillMaxWidth()
-    BoxWithConstraints(width, contentAlignment = Alignment.Center) {
-        val labelWidth = with(LocalDensity.current) { 14.sp.toDp() * 4 }
-        val slot = minOf((maxWidth - 10.dp) / 2, labelWidth + 62.dp)
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RoomProvider.entries.forEach { option ->
-                val active = option == provider
-                val tint = if (active) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()
-                Button(onClick = {
-                    focus.clearFocus(force = true)
-                    provider = option
-                }, modifier = Modifier.width(slot).semantics { selected = active },
-                    colors = tint, cornerRadius = 24.dp, minHeight = 48.dp,
-                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
-                    if (slot >= labelWidth + 44.dp) {
-                        Image(if (option == RoomProvider.SONGXU) NexioIcons.CloudFill else NexioIcons.Link,
-                            null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint.contentColor))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    NexioText(option.label, style = text.body2, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+    AppearancePicker(RoomProvider.entries.map { it.label }, listOf("陶瓦", "嵩序"), provider.ordinal) { index ->
+        focus.clearFocus(force = true)
+        provider = RoomProvider.entries[index]
     }
     if (song) SongxuPremium(monthPass = false)
     else Card(width, colors = CardDefaults.defaultColors(colors.secondaryVariant),
