@@ -202,6 +202,7 @@ class JVMCrashActivity : FCLActivity(), View.OnClickListener {
 
         @JvmStatic
         fun startCrashActivity(game: Boolean, context: Context, exitCode: Int, logPath: String?) {
+            cn.songxu.download.Support.event("game_exit",if(game)"game" else "java",extra=org.json.JSONObject().put("exitCode",exitCode))
             val intent = Intent(context, JVMCrashActivity::class.java)
             val bundle = Bundle()
             bundle.putBoolean("isGame", game)

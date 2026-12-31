@@ -19,7 +19,7 @@
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
-    <application android:allowBackup="false" android:hasFragileUserData="true" android:icon="@drawable/verity_icon"
+    <application android:name="cn.songxu.start.StarterApp" android:allowBackup="false" android:hasFragileUserData="true" android:icon="@drawable/verity_icon"
         android:label="嵩序黄豆" android:appCategory="game" android:allowNativeHeapPointerTagging="false"
         android:networkSecurityConfig="@xml/network_security_config" android:largeHeap="true" android:appComponentFactory="cn.songxu.start.EngineFactory" tools:replace="android:appComponentFactory">
         <activity android:name="cn.songxu.start.ApplyUpdateActivity" android:exported="false"

@@ -228,6 +228,15 @@ internal object RoomSession {
     }
 
     private fun fail(text:String) {
+        val reason=when {
+            "VPN" in text -> "vpn"
+            "联机码" in text || "邀请码" in text -> "code"
+            "超时" in text -> "timeout"
+            "网络" in text -> "network"
+            "房间" in text -> "room"
+            else -> "transport"
+        }
+        cn.songxu.download.Support.event("room_error",(plan?.provider?.name ?: "unknown")+"_"+reason)
         stop()
         message=text
         visible=owner!=null

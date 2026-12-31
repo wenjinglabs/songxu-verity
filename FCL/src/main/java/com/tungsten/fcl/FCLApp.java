@@ -38,6 +38,7 @@ public class FCLApp extends Application implements Application.ActivityLifecycle
     public void onCreate() {
         // enabledStrictMode();
         super.onCreate();
+        cn.songxu.download.Support.install(this, BuildConfig.VERSION_NAME);
         this.registerActivityLifecycleCallbacks(this);
 //        PerfUtil.install();
     }

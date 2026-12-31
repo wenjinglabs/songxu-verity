@@ -259,6 +259,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         listOf("先玩游戏" to { close(); status=""; play() }, "返回" to close),close)
                 }
             } catch(e:RoomFailure) {
+                cn.songxu.download.Support.event("room_error","prepare",e)
                 status=e.reason
                 host.fileDownloads.end()
             } catch (e: Transfer.Stopped) {
@@ -266,6 +267,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 status="进度已保存，可以稍后继续。"
             } catch(e: CancellationException) { throw e }
             catch(e: Exception) {
+                cn.songxu.download.Support.event("launch_error","prepare",e)
                 android.util.Log.e("Verity","Game preparation failed",e)
                 status=playerMessage(e)
                 host.fileDownloads.end("游戏准备中断，点这里重试")
@@ -409,6 +411,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                 }
                             }
                             SongxuPremium(monthPass=true)
+                            Card(Modifier.fillMaxWidth()) {
+                                ArrowPreference(title="问题反馈",summary="描述问题、添加截图或管理诊断",onClick={nav.open(PlayPage.Feedback)})
+                                ArrowPreference(title="我的反馈",summary="查看进度和回复",onClick={nav.open(PlayPage.Tickets)})
+                            }
                         }
                         PlayPage.Friends -> when {
                             !loaded -> {
@@ -421,6 +427,8 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             }
                             else -> FriendsPage(host, preflight) { plan -> startPlay(PlayPage.Friends, plan) }
                         }
+                        PlayPage.Feedback -> FeedbackPage(host)
+                        PlayPage.Tickets -> TicketList()
                         PlayPage.Themes -> ThemeSettings()
                         PlayPage.Settings -> PlaySettings(host)
                         PlayPage.Chat -> ChatSettings(host)
@@ -462,7 +470,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                             NexioText(text,style=styles.body2,color=colors.onBackground)
                             Card(Modifier.fillMaxWidth()) {
                                 ArrowPreference(title="查看本版源码",onClick={open("tree/v"+BuildConfig.VERSION_NAME)})
-                                ArrowPreference(title="反馈问题",onClick={open("issues")})
+                                ArrowPreference(title="反馈问题",onClick={nav.select(PlayPage.Mine);nav.open(PlayPage.Feedback)})
                             }
                         }
                     }

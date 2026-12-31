@@ -51,7 +51,7 @@ class StartActivity: ComponentActivity() {
         setContentView(ComposeView(this).apply {
             setContent {
                 cn.songxu.download.LauncherTheme(host) {
-                    var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 6) }
+                    var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 8) }
                     var forceFull by remember { mutableStateOf(false) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
@@ -86,7 +86,7 @@ class StartActivity: ComponentActivity() {
                                 NexioText(text ?: "协议读取失败", Modifier.weight(1f).verticalScroll(rememberScrollState()), style=NexioTheme.textStyles.body2, color=NexioTheme.colorScheme.onBackground)
                                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Button({ finish() }, Modifier.weight(1f)) { NexioText("退出") }
-                                    if (text != null) Button({ prefs.edit().putInt("legal_agreement_version",6).apply(); accepted=true },
+                                    if (text != null) Button({ prefs.edit().putInt("legal_agreement_version",8).apply(); accepted=true },
                                         Modifier.weight(2f),colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("同意并继续") }
                                 }
                             }
@@ -104,7 +104,7 @@ class StartActivity: ComponentActivity() {
                                 if (!Engine.local(host)) downloads.begin()
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        check(prefs.edit().putInt("legal_agreement_version",6).commit())
+                                        check(prefs.edit().putInt("legal_agreement_version",8).commit())
                                         Engine.prepare(host, forceFull)
                                     }
                                     // Android blocks opening another screen behind an unrelated app.
@@ -142,6 +142,7 @@ class StartActivity: ComponentActivity() {
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
+                                    cn.songxu.download.Support.event("update_error","engine_prepare",e)
                                     downloads.end("下载中断，点这里继续")
                                     android.util.Log.e("Verity","Preparation interrupted",e)
                                     error=when {

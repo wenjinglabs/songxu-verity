@@ -325,6 +325,7 @@ fun isAdrenoGPU(): Boolean {
 
     val vendor = GLES20.glGetString(GLES20.GL_VENDOR)
     val renderer = GLES20.glGetString(GLES20.GL_RENDERER)
+    if(renderer!=null) cn.songxu.download.Support.renderer=renderer
     val isAdreno = (vendor != null && renderer != null &&
             vendor.equals("Qualcomm", ignoreCase = true) &&
             renderer.lowercase().contains("adreno"))

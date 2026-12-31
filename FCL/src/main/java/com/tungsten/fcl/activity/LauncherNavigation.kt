@@ -26,7 +26,7 @@ internal enum class PlayPage(val title: String, val parent: PlayPage? = null) {
     Home("首页"), Help("怎么玩"), Settings("设置"), Mine("我的"),
     Friends("好友联机", Home), Roles("换个角色", Home), Progress("游戏准备", Home),
     Themes("主题与皮肤", Settings), Chat("Verity 对话", Settings), Updates("软件更新", Settings),
-    Notices("开源声明", Help);
+    Notices("开源声明", Help), Feedback("问题反馈", Mine), Tickets("我的反馈", Mine);
 
     val tab get() = parent ?: this
 }

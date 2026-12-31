@@ -23,46 +23,24 @@ import java.io.File
 import java.nio.file.Files
 
 fun uploadLog(activity: AppCompatActivity, log: String) {
-    val progress = ProgressDialog(activity)
-    val url = getLogUploadApiUrl(activity)
-    activity.lifecycleScope.launch(Dispatchers.Default) {
-        val result = runCatching {
-            HttpRequest.POST(url)
-                .form(pair("content", log))
-                .string
-        }
-        withContext(Dispatchers.Main) {
-            result.onSuccess {
-                progress.dismiss()
-                try {
-                    val response = JSONObject(it)
-                    if (response.getBoolean("success")) {
-                        val logUrl = response.getString("url")
-                        showLogUploadSuccessDialog(activity, logUrl)
-                    } else {
-                        showErrorDialog(
-                            activity,
-                            R.string.upload_failed,
-                            response.getString("error")
-                        )
-                    }
-                } catch (ex: Exception) {
-                    showErrorDialog(
-                        activity,
-                        R.string.upload_failed,
-                        "${ex.toString()}\n$it"
-                    )
-                }
-            }.onFailure {
-                progress.dismiss()
-                showErrorDialog(
-                    activity,
-                    R.string.upload_failed,
-                    it.toString()
-                )
+    val support=cn.songxu.download.Support
+    // Match only ordinary Java stack locations. Never upload raw log lines.
+    val frame=Regex("""^\s*at ([a-zA-Z0-9_.$]+)\([a-zA-Z0-9_.$]+:(\d{1,8})\)\s*$""")
+    val stack=log.lineSequence().mapNotNull { frame.matchEntire(it)?.groupValues }
+        .take(16).joinToString(";"){it[1]+":"+it[2]}.take(2200)
+    val data=support.details().put("frames",stack)
+    val key=support.newReceipt()
+    val source=activity.javaClass.simpleName.filter{it.isLetterOrDigit()}.take(48)
+    android.app.AlertDialog.Builder(activity).setTitle("发送诊断摘要？")
+        .setMessage("仅发送以下摘要至嵩序北京服务器，保留 30 天。不会发送完整日志。\n\n"+data.toString(2))
+        .setNegativeButton("取消",null).setPositiveButton("发送"){_,_->
+            activity.lifecycleScope.launch {
+                val result=runCatching { withContext(Dispatchers.IO){support.send(key,"manual","手动诊断 "+source,null,data)} }
+                if(!activity.isFinishing && !activity.isDestroyed) android.app.AlertDialog.Builder(activity)
+                    .setMessage(result.fold({"诊断码  $it\n可在「我的反馈」查看回复。"},{"未能提交，请稍后再试。"}))
+                    .setPositiveButton("知道了",null).show()
             }
-        }
-    }
+        }.show()
 }
 
 /**
@@ -149,69 +127,3 @@ private val ACCESS_TOKEN_REGEX = Regex("--accessToken(?:\\s+|\\s*=\\s*)\\S+")
 
 private fun maskAccessToken(line: String): String =
     line.replace(ACCESS_TOKEN_REGEX, "--accessToken ***")
-
-private fun showLogUploadSuccessDialog(context: Context, url: String) {
-    FCLAlertDialog.Builder(context)
-        .setTitle(context.getString(R.string.log_upload_success_title))
-        .setMessage(url)
-        .setPositiveButton(
-            context.getString(R.string.log_upload_copy)
-        ) { copyToClipboard(context, url) }
-        .setNeutralButton(
-            context.getString(R.string.log_upload_open)
-        ) { openInBrowser(context, url) }
-        .setExtraButton(
-            context.getString(R.string.log_upload_share)
-        ) { shareLog(context, url) }
-        .setNegativeButton(context.getString(R.string.dialog_negative), null)
-        .create()
-        .show()
-}
-
-private fun getLogUploadApiUrl(context: Context): String {
-    return if (LocaleUtils.isChinese(context)) {
-        "https://api.logshare.cn/1/log"
-    } else {
-        "https://api.mclo.gs/1/log"
-    }
-}
-
-private fun copyToClipboard(context: Context, text: String?) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager?
-    clipboard?.let {
-        val clip = ClipData.newPlainText(null, text)
-        clipboard.setPrimaryClip(clip)
-        Toast.makeText(
-            context,
-            context.getString(R.string.crash_reporter_toast),
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-}
-
-private fun openInBrowser(context: Context, url: String) {
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, e.message, Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun shareLog(context: Context, url: String) {
-    try {
-        val shareText = context.getString(R.string.log_upload_share_template, url)
-        val intent = Intent(Intent.ACTION_SEND)
-        intent.setType("text/plain")
-        intent.putExtra(Intent.EXTRA_TEXT, shareText)
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(
-            Intent.createChooser(
-                intent,
-                context.getString(R.string.crash_reporter_share)
-            )
-        )
-    } catch (e: Exception) {
-        Toast.makeText(context, e.message, Toast.LENGTH_SHORT).show()
-    }
-}

@@ -138,6 +138,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         GameService.start(this);
         if (menuType == MenuType.GAME && getIntent().getBooleanExtra("ADAPT_VERITY", false)) {
             thermalMonitor = new PlayPerformance.ThermalMonitor(this);
+            if (cn.songxu.download.Support.INSTANCE.enabled()) diagnostics = new GameSample();
             cn.songxu.download.ArtStore.INSTANCE.releaseForGame();
         }
         textureView = findViewById(R.id.texture_view);
@@ -410,10 +411,12 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     }
 
     private int output = 0;
+    private GameSample diagnostics;
 
     @Override
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
         if (menuType == MenuType.GAME) {
+            if (diagnostics != null) diagnostics.frame(resumedForPlay && hasWindowFocus());
             if (voice != null) voice.inWorld(CallbackBridge.isGrabbing());
             ((GameMenu) menu).captureMagnifierFrame();
             if (thermalMonitor != null && resumedForPlay && hasWindowFocus() && thermalMonitor.changed()) {

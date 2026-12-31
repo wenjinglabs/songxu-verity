@@ -28,8 +28,15 @@ class ApplyUpdateActivity : Activity() {
         resumed = true
         if (requested) return proceed()
         requested = true
-        val token = intent.extras?.getBinder("owner") ?: return finish()
-        val ack = intent.getParcelableExtra<ResultReceiver>("ready") ?: return finish()
+        val token: IBinder
+        val ack: ResultReceiver
+        try {
+            token = intent.extras?.getBinder("owner") ?: return finish()
+            ack = intent.getParcelableExtra<ResultReceiver>("ready") ?: return finish()
+        } catch (_: android.os.BadParcelableException) {
+            // Old engines may have passed a receiver subclass from their private loader.
+            return finish()
+        }
         owner = token
         try {
             token.linkToDeath(death, 0)

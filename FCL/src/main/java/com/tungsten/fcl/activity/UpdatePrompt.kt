@@ -7,6 +7,7 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import android.os.ResultReceiver
 import cn.songxu.download.EngineChannel
 import cn.songxu.download.Transfer
@@ -177,7 +178,8 @@ internal class UpdatePrompt(private val host: MainActivity) {
                     } else visible = true
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
+            catch (failure: Exception) {
+                cn.songxu.download.Support.event("update_error","apk_check",failure)
                 lastCheck = null
                 error = if (required) "暂时无法刷新，仍需更新至 ${release?.version}。可重试下载或重新检查。"
                     else "暂时检查不了安装包更新，请稍后重试。"
@@ -202,6 +204,7 @@ internal class UpdatePrompt(private val host: MainActivity) {
                 ensureActive()
                 stage = Stage.OFFER
             } catch (e: Exception) {
+                cn.songxu.download.Support.event("update_error","apk_download",e)
                 error = when {
                     e is VerityUpdate.InvalidApk -> "安装包校验没通过，请重新下载。"
                     host.cacheDir.usableSpace < next.item.bytes() -> "手机空间不足，腾出一些空间后再试。"
@@ -278,13 +281,24 @@ internal class UpdatePrompt(private val host: MainActivity) {
                 android.os.Process.killProcess(android.os.Process.myPid())
             }
         }
-        val args = Bundle().apply {
-            putBinder("owner", Binder())
-            putParcelable("ready", receiver)
-        }
         try {
+            // The starter cannot load the engine's (R8-renamed) anonymous subclass.
+            // Send only the framework ResultReceiver proxy backed by the same Binder.
+            val parcel = Parcel.obtain()
+            val remote = try {
+                receiver.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                ResultReceiver.CREATOR.createFromParcel(parcel)
+            } finally {
+                parcel.recycle()
+            }
+            val args = Bundle().apply {
+                putBinder("owner", Binder())
+                putParcelable("ready", remote)
+            }
             host.startActivity(Intent().setClassName(host,"cn.songxu.start.ApplyUpdateActivity").putExtras(args))
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            cn.songxu.download.Support.event("update_error","apply",e)
             restarting = false
             restartNote = "无法自动重启，请完全退出应用后再打开。"
             return

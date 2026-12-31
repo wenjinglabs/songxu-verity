@@ -309,6 +309,13 @@ object EngineChannel {
             val base=File(app.noBackupFilesDir,"engine/$host/engine.apk")
             val running=maxOf(code.toLong(),pkg.longVersionCode)
             val rejected=read(File(dir,"rejected"),host)
+            if(rejected!=null && Support.enabled() && rejected.code>running) {
+                val flag=File(dir,"reported-"+rejected.code)
+                if(flag.createNewFile()){
+                    val cause=if(runCatching {File(dir,"reason").readText()}.getOrNull()=="startup") "startup" else "integrity"
+                    Support.event("rollback",cause,extra=JSONObject().put("target",rejected.version))
+                }
+            }
             val floor=maxOf(running,rejected?.code ?: 0L)
             // Keep a verified candidate through network failures, but do not let
             // it hide a newer release when several updates arrive before restart.
@@ -358,6 +365,13 @@ object EngineChannel {
             report("")
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
+            Support.event("update_error",when {
+                !wifi(app) -> "wifi"
+                e.message?.contains("ENOSPC")==true -> "space"
+                phase.contains("验证") || e !is IOException -> "verify"
+                phase.contains("下载") -> "download"
+                else -> "channel"
+            },e)
             report(when {
                 !wifi(app) -> IDLE
                 e is IOException -> if (e.message?.contains("ENOSPC")==true) "手机空间不足，请清理空间后重试。"
