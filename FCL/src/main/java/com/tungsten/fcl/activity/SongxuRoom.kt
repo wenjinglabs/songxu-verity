@@ -21,11 +21,15 @@ internal object SongxuRoom {
         .connectTimeout(8,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
     private fun endpoint(duo:Boolean)=Request.Builder()
         .url(if(duo) "wss://106.53.68.77/huangdou/duo/v1" else "wss://47.95.2.53:31127/room/v1").build()
-    private class Wire(val hello:String, val duo:Boolean):WebSocketListener(),Closeable {
+    internal class Wire(val hello:String, val duo:Boolean):WebSocketListener(),Closeable {
         private val events=Channel<Any>(256)
         private val queued=AtomicInteger()
         private val socket=http.newWebSocket(endpoint(duo),this)
-        override fun onOpen(webSocket:WebSocket,response:Response) { webSocket.send(hello) }
+        @Volatile private var opened=false
+        override fun onOpen(webSocket:WebSocket,response:Response) {
+            opened=true
+            if (!webSocket.send(hello)) events.close()
+        }
         override fun onMessage(webSocket:WebSocket,text:String) {
             if(text.length>100 || events.trySend(text).isFailure) close()
         }
@@ -33,12 +37,18 @@ internal object SongxuRoom {
             if(bytes.size !in 1..2097151 || queued.addAndGet(bytes.size)>8*1024*1024 || events.trySend(bytes).isFailure) close()
         }
         override fun onClosing(webSocket:WebSocket,code:Int,reason:String) { webSocket.close(code,null);events.close() }
-        override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?) { events.close() }
+        override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?) {
+            events.close(connectionFailure(t, response?.code, opened))
+        }
         override fun close(){events.close();socket.cancel()}
         fun checkOpen(){
-            events.tryReceive().let { if(it.isClosed) lost() else it.getOrNull()?.let { v-> interpret(v) } }
+            val event=events.tryReceive()
+            if (event.isClosed) lost(event.exceptionOrNull())
+            event.getOrNull()?.let { interpret(it) }
         }
-        private fun lost():Nothing=throw RoomFailure("嵩序联机已断开，请检查网络或确认房主仍在世界中。")
+        private fun lost(cause:Throwable?=null):Nothing {
+            throw cause as? RoomFailure ?: connectionFailure(null,null,opened)
+        }
         private fun interpret(v:Any):Any {
             if(v is ByteString) queued.addAndGet(-v.size)
             when(v){
@@ -52,20 +62,98 @@ internal object SongxuRoom {
             }
             return v
         }
-        suspend fun next():Any=interpret(events.receiveCatching().getOrNull() ?: lost())
+        suspend fun next():Any {
+            val event=events.receiveCatching()
+            return interpret(event.getOrNull() ?: lost(event.exceptionOrNull()))
+        }
         suspend fun send(data:ByteString){
             while(socket.queueSize()>1024*1024) delay(12)
             if(!socket.send(data)) lost()
         }
     }
 
+    // Only fixed diagnostic categories leave the transport. Do not log room codes, names or URLs.
+    internal fun connectionFailure(t:Throwable?, status:Int?, opened:Boolean): RoomFailure = when {
+        t is javax.net.ssl.SSLException -> RoomFailure("安全连接失败。请检查手机日期和时间，或切换网络。","tls")
+        status!=null -> RoomFailure("中继未接受连接（HTTP $status）。请稍后重试。","http",status in 500..599)
+        t is SocketTimeoutException -> RoomFailure("连接中继超时，请切换网络后重试。","timeout",true)
+        t is ConnectException || t is NoRouteToHostException ->
+            RoomFailure("无法连接中继，请切换 Wi-Fi 或移动网络后重试。","unreachable",true)
+        !opened -> RoomFailure("未连上嵩序中继，请切换网络后重试。","handshake",true)
+        else -> RoomFailure("与嵩序中继的连接已中断，请重新连接。","closed",true)
+    }
+
+    // Hold the very same READY socket across the launcher -> game handoff.
+    // A second JOIN would occupy another guest slot and could fill a two-player room.
+    internal class Reservation {
+        private var held:Wire?=null
+        private var expiry:Job?=null
+        @Synchronized fun clear() { take()?.close() }
+        @Synchronized fun take():Wire? {
+            expiry?.cancel()
+            expiry=null
+            return held.also { held=null }
+        }
+        @Synchronized fun hold(wire:Wire,scope:CoroutineScope) {
+            clear()
+            held=wire
+            expiry=scope.launch {
+                delay(90_000)
+                synchronized(this@Reservation) { if (held===wire) clear() }
+            }
+        }
+    }
+
+    private val expiryScope=CoroutineScope(Dispatchers.Default+SupervisorJob())
+
+    private suspend fun join(hello:String,duo:Boolean):Wire {
+        val wire=Wire(hello,duo)
+        try {
+            val reply=withTimeoutOrNull(10_000) { wire.next() }
+                ?: throw RoomFailure("等待房间确认超时，请检查网络后重试。","ready_timeout",true)
+            if (reply!="READY") throw RoomFailure("房间响应异常，请检查双方组件版本。","reply")
+            return wire
+        } catch(e:Throwable) { wire.close(); throw e }
+    }
+
+    private fun guestHello(plan:RoomPlan,name:String,id:String):String {
+        val pin=checkNotNull(plan.invitation).takeLast(8)
+        if (!pin.matches(Regex("[A-HJ-NP-Z2-9]{8}"))) throw RoomFailure("请重新填写完整的联机码。","code")
+        if (!name.matches(Regex("[A-Za-z0-9_]{3,16}"))) throw RoomFailure("请使用 3 到 16 位英文、数字或下划线作为游戏名。","player")
+        return "JOIN2 $pin $name $id"
+    }
+
+    suspend fun prepareGuest(ctx:Context,plan:RoomPlan,name:String) {
+        plan.guest.clear()
+        try {
+            withContext(Dispatchers.IO) {
+                val hello=guestHello(plan,name,installation(ctx))
+                retryTransport { plan.guest.hold(join(hello,plan.duo),expiryScope) }
+            }
+        } catch (e:Throwable) { plan.guest.clear(); throw e }
+    }
+
+    private suspend fun retryTransport(action:suspend ()->Unit) {
+        repeat(3) { attempt ->
+            try { action(); return }
+            catch (e:RoomFailure) {
+                if (!e.transient || attempt==2) throw e
+                delay(650L shl attempt)
+            }
+        }
+    }
+
     private suspend fun notify(callback:(String,String,Boolean,Int)->Unit,hint:String,code:String="",popup:Boolean=false,port:Int=0) =
         withContext(Dispatchers.Main.immediate){callback(hint,code,popup,port)}
 
-    suspend fun run(ctx:Context,plan:RoomPlan,name:String,callback:(String,String,Boolean,Int)->Unit)=withContext(Dispatchers.IO){
+    private fun installation(ctx:Context):String {
         val idFile=File(ctx.noBackupFilesDir,"room-install-id")
-        val id=idFile.takeIf{ it.isFile }?.readText()?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+        return idFile.takeIf{ it.isFile }?.readText()?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
             ?: UUID.randomUUID().toString().replace("-","").also { idFile.writeText(it) }
+    }
+
+    suspend fun run(ctx:Context,plan:RoomPlan,name:String,callback:(String,String,Boolean,Int)->Unit)=withContext(Dispatchers.IO){
+        val id=installation(ctx)
         val pin=plan.invitation?.takeLast(8)
         if(pin==null){
             notify(callback,"进入单人世界后自动开放。在「菜单 → 邀请好友」复制联机码。")
@@ -77,21 +165,37 @@ internal object SongxuRoom {
             host(plan.portFile,port,"$name $id",plan.duo,callback)
         } else {
             try {
-                Wire("JOIN2 $pin $name $id",plan.duo).use { wire->
-                    check(wire.next()=="READY")
-                    ServerSocket(0,1,local).use { entrance->
-                        entrance.soTimeout=500
-                        plan.portFile.writeText(entrance.localPort.toString())
-                        notify(callback,"将自动进入房间。若未进入，请在「多人游戏」中选择「嵩序房间」。", port=entrance.localPort)
-                        while(isActive){
+                val hello=guestHello(plan,name,id)
+                var accepted=false
+                retryTransport {
+                    val held=plan.guest.take()
+                    val connection=if (held!=null && held.hello==hello && held.duo==plan.duo) held
+                        else { held?.close(); join(hello,plan.duo) }
+                    try {
+                        connection.use { wire ->
                             wire.checkOpen()
-                            val socket=try{entrance.accept()}catch(_:SocketTimeoutException){continue}
-                            socket.use {
-                                plan.portFile.delete()
-                                bridge(socket,wire,false)
+                            ServerSocket(0,1,local).use { entrance->
+                                entrance.soTimeout=500
+                                plan.portFile.writeText(entrance.localPort.toString())
+                                notify(callback,"已连接，正在自动加入。手动加入请只选「嵩序房间」，不要选局域网世界。",port=entrance.localPort)
+                                while(isActive){
+                                    wire.checkOpen()
+                                    val socket=try{entrance.accept()}catch(_:SocketTimeoutException){continue}
+                                    accepted=true
+                                    socket.use {
+                                        plan.portFile.delete()
+                                        bridge(socket,wire,false)
+                                    }
+                                    break
+                                }
                             }
-                            break
                         }
+                    } catch (e:RoomFailure) {
+                        // Never reconnect or replay after the game has started sending data.
+                        if (accepted) throw RoomFailure(e.reason,e.stage)
+                        plan.portFile.delete()
+                        if (e.transient) notify(callback,"连接中断，正在重新连接…")
+                        throw e
                     }
                 }
                 throw RoomFailure("已退出嵩序房间，需要时可以重新连接。")

@@ -36,3 +36,5 @@
 -dontwarn org.slf4j.impl.StaticLoggerBinder
 
 -keep class com.tungsten.fcl.terracotta.TerracottaNodeList$* { *; }
+
+-keep interface cn.songxu.pages.PageProgram { *; }

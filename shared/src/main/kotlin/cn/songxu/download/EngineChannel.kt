@@ -26,14 +26,15 @@ import org.json.JSONObject
 object EngineChannel {
     private const val KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnJpUloEOWhgelrpXF6Gow1qUT3k/hNhoupWvl0YJw1vcB8L5SIIjW+Nxr1K9tiV6bgEwyQOm4amSESS3MvdvYw=="
     const val UPDATE_API = "https://47.95.2.53:31127/verity"
-    private const val FILES = "https://dl.ggaag.com/verity"
+    internal const val FILES = "https://dl.ggaag.com/verity"
     private const val LIMIT = 65536
-    private const val IDLE = "等待可用的非计费 Wi-Fi，连接后自动重试。"
-    data class State(val message: String, val ready: String? = null, val progress: Float? = null)
+    data class State(val message: String, val ready: String? = null, val progress: Float? = null,
+                     val offer: ComponentOffer? = null, val mustWait: Boolean = false)
     val status = MutableStateFlow(State("正在读取组件状态…"))
     val applied = MutableStateFlow<String?>(null)
     private var lastCheck = 0L
     private var retryRequested = false
+    private var queuedApproval: ComponentOffer? = null
     private var watching = false
     @Volatile private var initialized = false
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.IO)
@@ -57,7 +58,7 @@ object EngineChannel {
             else File(root(ctx.noBackupFilesDir,host),version)
     }
 
-    private fun parse(raw: ByteArray, host: String): Release {
+    internal fun signedBody(raw: ByteArray): JSONObject {
         require(raw.size in 1..LIMIT)
         val envelope=JSONObject(String(raw,Charsets.UTF_8))
         val body=Base64.decode(envelope.getString("body"),Base64.NO_WRAP)
@@ -66,7 +67,11 @@ object EngineChannel {
             X509EncodedKeySpec(Base64.decode(KEY,Base64.NO_WRAP))))
         verifier.update(body)
         check(verifier.verify(Base64.decode(envelope.getString("signature"),Base64.NO_WRAP)))
-        val json=JSONObject(String(body,Charsets.UTF_8))
+        return JSONObject(String(body,Charsets.UTF_8))
+    }
+
+    private fun parse(raw: ByteArray, host: String): Release {
+        val json=signedBody(raw)
         require(json.getInt("format")==1 && json.getString("shell")==host &&
             json.getString("package")=="cn.songxu.verity.debug" && json.getString("abi")=="arm64-v8a")
         val version=json.getString("version")
@@ -109,7 +114,7 @@ object EngineChannel {
         for (entry in r.libs) check(checked(File(lib,entry.name),entry.size,entry.digest))
     }
 
-    private fun save(file: File, bytes: ByteArray) {
+    internal fun save(file: File, bytes: ByteArray) {
         val tmp=File.createTempFile("commit-",null,file.parentFile)
         try {
             FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
@@ -214,7 +219,7 @@ object EngineChannel {
         } catch (_: RuntimeException) { /* onResume also rechecks */ }
     }
 
-    private fun wifi(ctx: Context): Boolean {
+    internal fun wifi(ctx: Context): Boolean {
         val manager=ctx.getSystemService(ConnectivityManager::class.java) ?: return false
         val net=manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
         return eligible(net)
@@ -226,15 +231,17 @@ object EngineChannel {
             net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
 
-    private fun fetch(ctx: Context,url: String,limit: Int): ByteArray {
-        if (!wifi(ctx)) throw IOException("network changed")
+    private class WifiLost : IOException("network changed")
+
+    internal fun fetch(ctx: Context,url: String,limit: Int, wifiOnly: Boolean, quick: Boolean=false): ByteArray {
+        if (wifiOnly && !wifi(ctx)) throw WifiLost()
         val connection=URL(url).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects=false
             connection.useCaches=false
             connection.setRequestProperty("Accept-Encoding","identity")
-            connection.connectTimeout=6000
-            connection.readTimeout=10000
+            connection.connectTimeout=if (quick) 2200 else 6000
+            connection.readTimeout=if (quick) 2200 else 10000
             if (connection.responseCode!=200) throw IOException("HTTP "+connection.responseCode)
             check(connection.contentLengthLong<=limit)
             val bytes=ByteArrayOutputStream()
@@ -244,7 +251,7 @@ object EngineChannel {
                     val n=input.read(buffer)
                     if (n<0) break
                     check(bytes.size()+n<=limit)
-                    if (!wifi(ctx)) throw IOException("network changed")
+                    if (wifiOnly && !wifi(ctx)) throw WifiLost()
                     bytes.write(buffer,0,n)
                 }
             }
@@ -258,47 +265,80 @@ object EngineChannel {
         return hash.indices.all { (hash[it].toInt() and 255)==block.digest.substring(2*it,2*it+2).toInt(16) }
     }
 
-    @Synchronized fun refresh(ctx: Context, version: String, code: Int, force: Boolean = true) {
-        if (!supported(ctx) || !initialized) return
+    @Synchronized fun refresh(ctx: Context, version: String, code: Int, force: Boolean = true,
+                              approved: ComponentOffer? = null) {
+        if (!supported(ctx)) return
+        if (!initialized) {
+            if (force) status.value=State("正在准备组件，完成后会自动检查。")
+            return
+        }
+        if (approved!=null && status.value.offer!=approved) return
         if (work?.isActive==true) {
             if (force) retryRequested=true
+            if (approved!=null) queuedApproval=approved
             return
         }
         if (!force && lastCheck!=0L && SystemClock.elapsedRealtime()-lastCheck<60_000L) return
         val app=ctx.applicationContext
         work=scope.launch {
             try {
-                checkChannel(app,version,code)
+                checkChannel(app,version,code,approved)
             } finally {
                 synchronized(this@EngineChannel) {
                     work=null
                     if (retryRequested) {
                         retryRequested=false
-                        refresh(app,version,code)
+                        val approval=queuedApproval
+                        queuedApproval=null
+                        refresh(app,version,code,approved=approval)
                     }
                 }
             }
         }
     }
 
-    private suspend fun retrieve(app: Context,url: String,limit: Int): ByteArray {
+    private suspend fun retrieve(app: Context,url: String,limit: Int,wifiOnly: Boolean): ByteArray {
         repeat(3) { attempt ->
-            try { return fetch(app,url,limit) }
+            try { return fetch(app,url,limit,wifiOnly) }
             catch (e: IOException) {
-                if (!wifi(app) || attempt==2) throw e
+                if (wifiOnly && !wifi(app)) throw WifiLost()
+                if (e is WifiLost || attempt==2) throw e
                 delay(700L shl attempt)
             }
         }
         error("unreachable")
     }
 
-    private suspend fun checkChannel(app: Context,version: String,code: Int) {
+    // The starter may stage but must never consume a trial or change the active engine.
+    private val launchLock=kotlinx.coroutines.sync.Mutex()
+    suspend fun beforeLaunch(ctx: Context, baseDigest: String, approved: ComponentOffer?): State {
+        launchLock.lock()
+        try {
+            val app=ctx.applicationContext
+            val pkg=shell(app)
+            val host=checkNotNull(pkg.versionName)
+            val manager=app.getSystemService(android.app.ActivityManager::class.java)
+            if (manager?.runningAppProcesses?.any { it.uid==app.applicationInfo.uid &&
+                    it.processName==app.packageName }==true) return State("返回启动器")
+            val dir=root(app.noBackupFilesDir,host)
+            val local=listOf("active","trial").mapNotNull { read(File(dir,it),host) }
+                .filter { it.base==baseDigest }.maxByOrNull { it.code }
+            checkChannel(app,local?.version ?: host,local?.code?.toInt() ?: pkg.longVersionCode.toInt(),
+                approved,baseDigest)
+            return status.value
+        } finally { launchLock.unlock() }
+    }
+
+    private suspend fun checkChannel(app: Context,version: String,code: Int,approved: ComponentOffer?,
+                                     startupBase: String?=null) {
+        var mandatory=false
+        var candidate: (() -> ComponentOffer)?=null
         var ready: String?=null
         var reason="组件清单验证失败，继续使用 $version。"
         var phase="查询组件版本"
         fun report(message: String) {
             val target=ready
-            status.value=if (target==null) State(message)
+            status.value=if (mandatory || target==null) State(message,mustWait=mandatory)
                 else State("组件 $target 已就绪，重启后生效。"+message,target)
         }
         try {
@@ -324,9 +364,10 @@ object EngineChannel {
                     runCatching { verify(File(dir,r.version),r) }.isSuccess
             }
             if (saved!=null) ready=saved.version else pending.delete()
-            if (!wifi(app)) { report(if (ready==null) IDLE else ""); return }
-            if (ready==null) report("正在检查组件…")
-            val raw=retrieve(app,"$UPDATE_API/channel/v1/$host.json",LIMIT)
+            // A small signed manifest can be checked on any network. Payloads are gated below.
+            report(if (ready==null) "正在检查组件…" else "")
+            val url="$UPDATE_API/channel/v1/$host.json"
+            val raw=if (startupBase==null) retrieve(app,url,LIMIT,false) else fetch(app,url,LIMIT,false,quick=true)
             val next=parse(raw,host)
             if (saved!=null && saved.code>=next.code) { report(""); return }
             if (next.code<=running || next.version==version || next.version==host) {
@@ -337,23 +378,46 @@ object EngineChannel {
             if (next.code<=floor) {
                 val startup=File(dir,"reason").let { it.isFile && it.readText()=="startup" }
                 val failure=if (startup) "连续两次启动未完成" else "文件校验失败"
-                report("组件 ${rejected?.version} $failure，已回退到 $version。等待更高版本。")
+                report("组件 ${rejected?.version} $failure，已恢复 $version。可继续使用，下个版本发布后会自动检查。")
                 return
             }
+            if (startupBase!=null) {
+                require(next.base==startupBase)
+                mandatory=true
+            }
+            val slot=File(dir,next.version)
+            phase="准备组件更新"
+            reason="无法准备新版组件，请重试。"
+            val cache=File(slot,"parts")
+            check(!Files.isSymbolicLink(slot.toPath()) && !Files.isSymbolicLink(cache.toPath()))
+            val missing=next.blocks.filter { it.offset<0 }.distinctBy { it.digest }
+            fun remaining()=missing.sumOf { block ->
+                val file=File(cache,block.digest)
+                if (!Files.isSymbolicLink(file.toPath()) && ParallelFile.valid(file,block.length.toLong(),block.digest))
+                    0L else block.length.toLong()
+            }
+            val offer=ComponentOffer(next.version,next.code,next.digest,remaining())
+            if (!offer.canDownload(wifi(app),approved)) {
+                if (!mandatory && ready!=null) report("")
+                else status.value=State("组件 ${offer.version} 可用。连上不计流量的 Wi-Fi 后自动下载，也可以使用当前网络，可能消耗流量。",offer=offer,mustWait=mandatory)
+                return
+            }
+            candidate={ offer.copy(bytes=remaining()) }
             reason="启动底包校验失败，请完整退出后再打开应用。"
             check(checked(base,base.length(),next.base))
-            val slot=File(dir,next.version)
             phase="创建组件目录"
             if (!slot.mkdirs() && !slot.isDirectory) throw IOException("directory")
             check(!Files.isSymbolicLink(slot.toPath()))
-            val required=next.size*2+next.libs.sumOf { it.size }
+            // The recovery APK already exists. Reserve the assembly, libraries, missing
+            // blocks and a small margin for the manifest and filesystem allocation.
+            val required=offer.requiredSpace(next.size,next.libs.sumOf { it.size })
             if (slot.usableSpace<=required) {
                 report("空间不足，请至少留出 ${(required+999999)/1000000} MB 再试。")
                 return
             }
             phase="下载组件 ${next.version}"
             reason="组件 ${next.version} 校验失败，未启用。请重新检查更新。"
-            stage(app,base,slot,next) { message,progress ->
+            stage(app,base,slot,next,missing,wifiOnly=approved!=offer) { message,progress ->
                 phase=message
                 status.value=State(message,progress=progress)
             }
@@ -361,19 +425,25 @@ object EngineChannel {
             status.value=State(phase)
             verify(slot,next)
             save(pending,raw)
+            mandatory=false
             ready=next.version
             report("")
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             Support.event("update_error",when {
-                !wifi(app) -> "wifi"
+                e is WifiLost -> "wifi"
                 e.message?.contains("ENOSPC")==true -> "space"
                 phase.contains("验证") || e !is IOException -> "verify"
                 phase.contains("下载") -> "download"
                 else -> "channel"
             },e)
+            if ((mandatory || ready==null) && e is WifiLost && candidate!=null) {
+                status.value=State("Wi-Fi 已断开，下载进度已保留。可等 Wi-Fi 恢复，或使用当前网络继续，可能消耗流量。",offer=candidate(),mustWait=mandatory)
+                return
+            }
             report(when {
-                !wifi(app) -> IDLE
+                e is WifiLost -> ""
+                e is IOException && phase=="查询组件版本" -> "暂时查不到新版本，当前组件仍可使用。"
                 e is IOException -> if (e.message?.contains("ENOSPC")==true) "手机空间不足，请清理空间后重试。"
                     else "$phase 未完成，请检查网络或存储后重试。"
                 else -> reason
@@ -383,10 +453,9 @@ object EngineChannel {
         }
     }
 
-    private suspend fun stage(ctx: Context,base: File,slot: File,r: Release,
+    private suspend fun stage(ctx: Context,base: File,slot: File,r: Release,missing: List<Block>,wifiOnly: Boolean,
                               progress: (String,Float?) -> Unit) {
         val cache=File(slot,"parts").apply { mkdirs() }
-        val missing=r.blocks.filter { it.offset<0 }.distinctBy { it.digest }
         val total=missing.sumOf { it.length }
         var done=0
         progress("下载组件 ${r.version}",0f)
@@ -398,8 +467,8 @@ object EngineChannel {
                         ensureActive()
                         val b=missing.getOrNull(index.getAndIncrement()) ?: break
                         val path=File(cache,b.digest)
-                        if (!ParallelFile.valid(path,b.length.toLong(),b.digest)) {
-                            val bytes=retrieve(ctx,"$FILES/parts/v1/"+b.digest+".bin",b.length)
+                        if (Files.isSymbolicLink(path.toPath()) || !ParallelFile.valid(path,b.length.toLong(),b.digest)) {
+                            val bytes=retrieve(ctx,"$FILES/parts/v1/"+b.digest+".bin",b.length,wifiOnly)
                             check(valid(bytes,b))
                             save(path,bytes)
                         }

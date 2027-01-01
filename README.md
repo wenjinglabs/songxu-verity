@@ -2,9 +2,9 @@
 
 在 Android 手机上玩 Verity 模组的非官方启动器。打开后点「开始游戏」，软件会准备需要的文件，在进入游戏时自动切成横屏。
 
-[下载 Android 0.4.35 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.4.35/Verity-0.4.35.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
+[下载 Android 0.5.0 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.5.0/Verity-0.5.0.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
 
-0.4.37 统一了底栏的 Nexio 原生线框图标，保留原生点击、拖动和选中动画。已安装 0.4.35 的用户无需重新安装，可在「设置 → 软件更新」中查看组件版本。请到「我的 → 问题反馈」提交问题，在「我的反馈」里查看回复。自动诊断默认关闭。
+0.5.0 需要覆盖安装，保留原有数据。嵩序联机在游戏启动前确认入房，连接失败可直接重试。Android 11 及以上冷启动时检查兼容组件。页面更新在重新进入相应页面时生效。可在「我的 → 问题反馈」提交问题。自动诊断默认关闭。
 
 选择创建房间后，首个单人世界会自动对局域网开放，同一网络中的其他人也可能加入。请在可信网络使用。打开「菜单 → 邀请好友」复制号码。好友填码启动后会自动连接一次。双方请更新到同版。
 

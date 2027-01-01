@@ -76,6 +76,7 @@ internal fun SongxuPremium(monthPass: Boolean) {
 }
 
 internal class RoomPlan(val provider:RoomProvider, val invitation:String?, cache:File, val duo:Boolean=false) {
+    val guest = SongxuRoom.Reservation()
     val portFile = File(cache, "room-" + java.util.UUID.randomUUID())
     val summary get() = (if(duo) "嵩序双人备用" else provider.label) + if (invitation==null) " · 我是房主" else " · 加入朋友的房间"
     fun argument() = "-Dsongxu.room." + (if(invitation==null) "host" else "guest") + "=" + portFile.absolutePath

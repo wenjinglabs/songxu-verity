@@ -1,5 +1,6 @@
 package com.tungsten.fcl.activity
 
+import androidx.lifecycle.repeatOnLifecycle
 import cn.songxu.download.Transfer
 import cn.songxu.download.DownloadStatus
 import androidx.compose.animation.ContentTransform
@@ -142,6 +143,14 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
         if (!busy && nav.current == PlayPage.Progress) nav.back()
     }
     val current = nav.current
+    LaunchedEffect(host,busy) {
+        if (!busy) host.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (isActive) {
+                PageChannel.prefetch(host.applicationContext)
+                delay(60_000)
+            }
+        }
+    }
     val homeScroll = rememberScrollState()
     val helpScroll = rememberScrollState()
     val settingsScroll = rememberScrollState()
@@ -175,6 +184,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
             installing=true
             status="正在读取游戏文件…"
             val room=plan
+            host.friends?.guest?.clear()
             host.friends=room
             if (!ready || room!=null) {
                 nav.prepareGame()
@@ -248,18 +258,38 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     status = ""
                     return@launch
                 }
+                if (room?.provider==RoomProvider.SONGXU && room.invitation!=null) {
+                    status="正在确认嵩序房间…"
+                    SongxuRoom.prepareGuest(host,room,account)
+                    if (host.friends!==room || nav.current!=PlayPage.Progress) {
+                        room.guest.clear()
+                        status=""
+                        return@launch
+                    }
+                }
                 if (enabled) {
                     status=""
                     play()
                 } else {
-                    val close={ host.launchNotice=null; Unit }
+                    val close={ room?.guest?.clear(); host.launchNotice=null; Unit }
                     status="对话没能打开，可以重试。"
                     host.launchNotice=LaunchNotice("对话暂时不可用","可以先进入游戏，下次再试。",
-                        listOf("先玩游戏" to { close(); status=""; play() }, "返回" to close),close)
+                        listOf("先玩游戏" to { host.launchNotice=null; status=""; play() }, "返回" to close),close)
                 }
             } catch(e:RoomFailure) {
-                cn.songxu.download.Support.event("room_error","prepare",e)
+                room?.guest?.clear()
+                cn.songxu.download.Support.event("room_error","prepare_"+e.stage,e)
                 status=e.reason
+                if (room?.provider==RoomProvider.SONGXU && room.invitation!=null &&
+                    nav.current==PlayPage.Progress) {
+                    nav.back()
+                    nav.open(PlayPage.Friends)
+                    status=""
+                    val dismiss={ host.launchNotice=null; Unit }
+                    host.launchNotice=LaunchNotice("未能加入嵩序房间",e.reason,listOf(
+                        "重新连接" to { dismiss(); startPlay(PlayPage.Friends,room) },
+                        "返回检查联机码" to dismiss),dismiss)
+                }
                 host.fileDownloads.end()
             } catch (e: Transfer.Stopped) {
                 deferred=true
@@ -298,7 +328,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 else -> rememberScrollState()
             }
             Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal=18.dp),
-                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                verticalArrangement=Arrangement.spacedBy(10.dp)) screen@{
                 page.parent?.let { parent ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -313,163 +343,166 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                         NexioText(title ?: page.title, style=styles.title3, color=colors.onBackground)
                     }
                 }
+                val layout=pageGate(host,page,current==page) ?: return@screen
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),
                     verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     if (page.parent == null && page != PlayPage.Home) {
                         Spacer(Modifier.height(12.dp))
                         NexioText(page.title, style=styles.title1, color=colors.onBackground)
                     }
-                    when (page) {
-                        PlayPage.Home -> {
-                            cn.songxu.download.JourneyArt(false)
-                            if (busy) Card(Modifier.fillMaxWidth()) {
-                                ArrowPreference(title="正在准备游戏",summary="查看进度",
-                                    onClick={ nav.open(PlayPage.Progress) })
+                    for ((index,row) in layout.rows.withIndex()) key(layout.revision,index) {
+                        when (row[0]) {
+                            "info" -> Card(Modifier.fillMaxWidth()) {
+                                BasicComponent(title=row[1],summary=row[2])
                             }
-                            if (!busy && loaded) host.updates.UpgradeNote()
-                            if (Premium.offer!=Offer.trial) NexioText("Premium · "+Premium.offer.note,
-                                style=styles.body2,color=colors.onBackground)
-                            if (!busy && (status.isNotEmpty() || !loaded)) Column(Modifier.fillMaxWidth(),
-                                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                                if (!loaded) {
-                                    NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "读取角色和游戏文件…" } },style=styles.body1,color=colors.onBackground)
-                                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp),null)
-                                } else if (status.isNotEmpty()) {
-                                    NexioText(status,color=if(deferred) colors.onSurfaceVariantSummary else colors.error)
-                                }
-                            }
-                            if (!busy && loaded) {
-                                if (account.isBlank()) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
-                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        TextField(value=nickname,onValueChange={nickname=it},label="游戏名字",
-                                            singleLine=true,maxLength=16,modifier=Modifier.weight(1f))
-                                        FlatTextButton("换一个", { nickname=PlayerNames.next(nickname) },
-                                            Modifier, textColor=colors.primary)
-                                    }
-                                    if (!validName) NexioText("请用 3 到 16 个英文字母、数字或下划线。",
-                                        style=styles.body2,color=colors.error)
-                                }
-                                Card(Modifier.fillMaxWidth()) {
-                                    if (account.isNotBlank()) ArrowPreference(title=account,summary="切换角色",
-                                        startAction={Image(NexioIcons.ContactsCircle,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={nav.open(PlayPage.Roles)})
-                                    ArrowPreference(title="好友联机",summary=host.friends?.summary ?: "创建房间或输入邀请码",
-                                        onClick={ if (!preflight) nav.open(PlayPage.Friends) })
-                                    if (host.getSharedPreferences("play_options", 0).getBoolean("local_chat",true))
-                                        BasicComponent(title="林间来信", summary="天黑了，记得带上灯。进了世界，打开聊天，和我说声「你好」吧。")
-                                    else BasicComponent(title="入夜之前",summary="先找些木头做工作台，再搭一间能过夜的小屋。")
-                                }
-                                if (!ready) NexioText("首次下载建议用 Wi-Fi，中断后可以接着下。",style=styles.body2,color=colors.onBackground)
-                                NexioText("游戏含有突然出现的惊吓画面。",style=styles.footnote1,color=colors.onBackground)
-                            }
-                        }
-                        PlayPage.Progress -> {
-                            cn.songxu.download.JourneyArt(true)
-                            val session=transfer ?: host.launchFiles
-                            if (busy && session!=null) {
-                                DownloadStatus(session,"正在整理游戏文件…",
-                                    onStop=if (installing) ({session.stop()}) else null)
-                            } else if (busy) {
-                                NexioText(host.verityLaunch.ifEmpty { if (host.checkingLaunch) "正在检查游戏版本…" else status.ifEmpty { "正在准备游戏…" } },
-                                    style=styles.body1,color=colors.onBackground)
-                                LinearProgressIndicator(Modifier.fillMaxWidth(),null)
-                            }
-                        }
-                        PlayPage.Roles -> {
-                            var name by remember { mutableStateOf("") }
-                            if (Accounts.getAccounts().isNotEmpty()) Card(Modifier.fillMaxWidth()) {
-                                for (entry in Accounts.getAccounts().toList()) {
-                                    ArrowPreference(title=entry.character,summary=if (entry==Accounts.getSelectedAccount()) "当前角色" else "切换角色",
-                                        onClick={Accounts.setSelectedAccount(entry); account=entry.character; nav.back()})
-                                }
-                            }
-                            TextField(value=name,onValueChange={name=it},label="新角色名",singleLine=true,maxLength=16,
-                                modifier=Modifier.fillMaxWidth())
-                            val valid = name.matches(Regex("[A-Za-z0-9_]{3,16}")) && Accounts.getAccounts().none { it.character.equals(name,true) }
-                            NexioText("用 3 到 16 个英文字母、数字或下划线，不能重名。",style=styles.body2,color=colors.onBackground)
-                            Button({
-                                if (valid) {
-                                    val entry=Accounts.FACTORY_OFFLINE.create(null,name,null,null,null)
-                                    Accounts.addAccount(entry)
-                                    Accounts.setSelectedAccount(entry)
-                                    account=entry.character
-                                    nav.back()
-                                }
-                            },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
-                        }
-                        PlayPage.Mine -> {
-                            Row(Modifier.fillMaxWidth().padding(vertical=12.dp),
-                                verticalAlignment=Alignment.CenterVertically,
-                                horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                                ProfileAvatar(cn.songxu.download.LocalAppearance.current.choice)
-                                Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                    NexioText(account.ifEmpty { nickname.ifBlank { "还没取名" } },
-                                        style=styles.title2, color=colors.onBackground)
-                                    NexioText(if (account.isEmpty()) "首次进入游戏时使用这个名字" else "当前游戏用户名",
-                                        style=styles.body2, color=colors.onSurfaceVariantSummary)
-                                }
-                            }
-                            SongxuPremium(monthPass=true)
-                            Card(Modifier.fillMaxWidth()) {
-                                ArrowPreference(title="问题反馈",summary="描述问题、添加截图或管理诊断",onClick={nav.open(PlayPage.Feedback)})
-                                ArrowPreference(title="我的反馈",summary="查看进度和回复",onClick={nav.open(PlayPage.Tickets)})
-                            }
-                        }
-                        PlayPage.Friends -> when {
-                            !loaded -> {
-                                NexioText("正在读取角色…", color=colors.onBackground)
-                                LinearProgressIndicator(Modifier.fillMaxWidth(),null)
-                            }
-                            account.isBlank() && !validName -> {
-                                NexioText("请先在首页填写有效的游戏名字。",color=colors.onBackground)
-                                Button({nav.back()},Modifier.fillMaxWidth()){ NexioText("填写名字") }
-                            }
-                            else -> FriendsPage(host, preflight) { plan -> startPlay(PlayPage.Friends, plan) }
-                        }
-                        PlayPage.Feedback -> FeedbackPage(host)
-                        PlayPage.Tickets -> TicketList()
-                        PlayPage.Themes -> ThemeSettings()
-                        PlayPage.Settings -> PlaySettings(host)
-                        PlayPage.Chat -> ChatSettings(host)
-                        PlayPage.Updates -> {
-                            if (!busy) host.updates.ManualCheck()
-                            else NexioText("准备好游戏后可以检查更新。",style=styles.body2,color=colors.onSurfaceVariantSummary)
-                        }
-                        PlayPage.Help -> {
-                            Card(Modifier.fillMaxWidth()) {
-                                BasicComponent(title="第一次玩",summary="点「开始游戏」，等手机转成横屏。选「单人游戏」，再点「创建新的世界」。")
-                                BasicComponent(title="继续玩",summary="打开「单人游戏」，选上次的世界。")
-                                BasicComponent(title="移动和转身",summary="轻推摇杆走路，向正前方推到底自动疾跑，收回一点恢复走路，松手停下。滑动空白处转身，点「潜行」切换蹲下和站起。")
-                                BasicComponent(title="怎么用手电筒？",summary="选中手电筒，对着空处轻点「互动」开灯或关灯。点「换手」把灯放到副手，主手就能拿工具。")
-                                BasicComponent(title="怎么和黄豆互动？",summary="拿着黄豆，对着空处点「互动」可以把它抛出去。「丢弃」要长按，避免误碰。")
-                                BasicComponent(title="怎么用嵩序联机？",summary="双方都选「嵩序联机」。房主进入世界，对局域网开放，把联机码发给朋友。朋友填码开始联机，再从「多人游戏」进入嵩序房间。")
-                                BasicComponent(title="怎么用语音？",summary="进入世界点「开麦」，准备好语音包后点「开启免提」，阅读说明并确认。以后进世界自动开麦，说完停一下，黄豆会用英语回答，画面上有中文字幕。点绿色的「关麦」取消自动开启。")
-                                BasicComponent(title="怎么和 Verity 聊天？",summary="进入单人世界，点上方「聊天」，用「键盘」输入「你好」「天黑了怎么办」或「讲个故事」，点「确认」发送。")
-                            }
-                            Card(Modifier.fillMaxWidth()) {
-                                ArrowPreference(title="开源声明",summary="查看源码与反馈问题",
-                                    onClick={nav.open(PlayPage.Notices)})
-                            }
-                        }
-                        PlayPage.Notices -> {
-                            val text = remember(host) {
-                                host.assets.open("NOTICE-verity.txt").bufferedReader().use {
-                                    it.readText().replace("{version}", BuildConfig.VERSION_NAME)
-                                }
-                            }
-                            val close = { host.launchNotice = null }
-                                fun open(path: String) {
-                                    try {
-                                        host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
-                                            "https://github.com/wenjinglabs/songxu-verity/" + path)))
-                                    } catch (_: android.content.ActivityNotFoundException) {
-                                        host.launchNotice = LaunchNotice("未找到浏览器", "请用浏览器打开 github.com/wenjinglabs/songxu-verity", listOf("返回" to close), close)
+                            "note" -> NexioText(row[1],style=styles.body2,color=colors.onSurfaceVariantSummary)
+                            "slot" -> when (row[1]) {
+                                "cover" -> cn.songxu.download.JourneyArt(false)
+                                "pass" -> SongxuPremium(monthPass=true)
+                                "identity" -> {
+                                    Row(Modifier.fillMaxWidth().padding(vertical=12.dp),
+                                        verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                                        ProfileAvatar(cn.songxu.download.LocalAppearance.current.choice)
+                                        Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                            NexioText(account.ifEmpty { nickname.ifBlank { "还没取名" } },
+                                                style=styles.title2, color=colors.onBackground)
+                                            NexioText(if (account.isEmpty()) "首次进入游戏时使用这个名字" else "当前游戏用户名",
+                                                style=styles.body2, color=colors.onSurfaceVariantSummary)
+                                        }
                                     }
                                 }
-                            NexioText(text,style=styles.body2,color=colors.onBackground)
-                            Card(Modifier.fillMaxWidth()) {
-                                ArrowPreference(title="查看本版源码",onClick={open("tree/v"+BuildConfig.VERSION_NAME)})
-                                ArrowPreference(title="反馈问题",onClick={nav.select(PlayPage.Mine);nav.open(PlayPage.Feedback)})
+                                "main" -> when (page) {
+                                    PlayPage.Home -> {
+                                        if (busy) Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="正在准备游戏",summary="查看进度",
+                                                onClick={ nav.open(PlayPage.Progress) })
+                                        }
+                                        if (!busy && loaded) host.updates.UpgradeNote()
+                                        if (Premium.offer!=Offer.trial) NexioText("Premium · "+Premium.offer.note,
+                                            style=styles.body2,color=colors.onBackground)
+                                        if (!busy && (status.isNotEmpty() || !loaded)) Column(Modifier.fillMaxWidth(),
+                                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                                            if (!loaded) {
+                                                NexioText(host.verityLaunch.ifEmpty { status.ifEmpty { "读取角色和游戏文件…" } },style=styles.body1,color=colors.onBackground)
+                                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp),null)
+                                            } else if (status.isNotEmpty()) {
+                                                NexioText(status,color=if(deferred) colors.onSurfaceVariantSummary else colors.error)
+                                            }
+                                        }
+                                        if (!busy && loaded) {
+                                            if (account.isBlank()) {
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
+                                                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                    TextField(value=nickname,onValueChange={nickname=it},label="游戏名字",
+                                                        singleLine=true,maxLength=16,modifier=Modifier.weight(1f))
+                                                    FlatTextButton("换一个", { nickname=PlayerNames.next(nickname) },
+                                                        Modifier, textColor=colors.primary)
+                                                }
+                                                if (!validName) NexioText("请用 3 到 16 个英文字母、数字或下划线。",
+                                                    style=styles.body2,color=colors.error)
+                                            }
+                                            Card(Modifier.fillMaxWidth()) {
+                                                if (account.isNotBlank()) ArrowPreference(title=account,summary="切换角色",
+                                                    startAction={Image(NexioIcons.ContactsCircle,null,Modifier.size(24.dp),colorFilter=ColorFilter.tint(colors.primary))},onClick={nav.open(PlayPage.Roles)})
+                                                ArrowPreference(title="好友联机",summary=host.friends?.summary ?: "创建房间或输入邀请码",
+                                                    onClick={ if (!preflight) nav.open(PlayPage.Friends) })
+                                                if (host.getSharedPreferences("play_options", 0).getBoolean("local_chat",true))
+                                                    BasicComponent(title="林间来信", summary="天黑了，记得带上灯。进了世界，打开聊天，和我说声「你好」吧。")
+                                                else BasicComponent(title="入夜之前",summary="先找些木头做工作台，再搭一间能过夜的小屋。")
+                                            }
+                                            if (!ready) NexioText("首次下载建议用 Wi-Fi，中断后可以接着下。",style=styles.body2,color=colors.onBackground)
+                                            NexioText("游戏含有突然出现的惊吓画面。",style=styles.footnote1,color=colors.onBackground)
+                                        }
+                                    }
+                                    PlayPage.Progress -> {
+                                        cn.songxu.download.JourneyArt(true)
+                                        val session=transfer ?: host.launchFiles
+                                        if (busy && session!=null) {
+                                            DownloadStatus(session,"正在整理游戏文件…",
+                                                onStop=if (installing) ({session.stop()}) else null)
+                                        } else if (busy) {
+                                            NexioText(host.verityLaunch.ifEmpty { if (host.checkingLaunch) "正在检查游戏版本…" else status.ifEmpty { "正在准备游戏…" } },
+                                                style=styles.body1,color=colors.onBackground)
+                                            LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+                                        }
+                                    }
+                                    PlayPage.Roles -> {
+                                        var name by remember { mutableStateOf("") }
+                                        if (Accounts.getAccounts().isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+                                            for (entry in Accounts.getAccounts().toList()) {
+                                                ArrowPreference(title=entry.character,summary=if (entry==Accounts.getSelectedAccount()) "当前角色" else "切换角色",
+                                                    onClick={Accounts.setSelectedAccount(entry); account=entry.character; nav.back()})
+                                            }
+                                        }
+                                        TextField(value=name,onValueChange={name=it},label="新角色名",singleLine=true,maxLength=16,
+                                            modifier=Modifier.fillMaxWidth())
+                                        val valid = name.matches(Regex("[A-Za-z0-9_]{3,16}")) && Accounts.getAccounts().none { it.character.equals(name,true) }
+                                        NexioText("用 3 到 16 个英文字母、数字或下划线，不能重名。",style=styles.body2,color=colors.onBackground)
+                                        Button({
+                                            if (valid) {
+                                                val entry=Accounts.FACTORY_OFFLINE.create(null,name,null,null,null)
+                                                Accounts.addAccount(entry)
+                                                Accounts.setSelectedAccount(entry)
+                                                account=entry.character
+                                                nav.back()
+                                            }
+                                        },Modifier.fillMaxWidth(),enabled=valid,colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("创建并使用") }
+                                    }
+                                    PlayPage.Mine -> {
+                                        Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="问题反馈",summary="描述问题、添加截图或管理诊断",onClick={nav.open(PlayPage.Feedback)})
+                                            ArrowPreference(title="我的反馈",summary="查看进度和回复",onClick={nav.open(PlayPage.Tickets)})
+                                        }
+                                    }
+                                    PlayPage.Friends -> when {
+                                        !loaded -> {
+                                            NexioText("正在读取角色…", color=colors.onBackground)
+                                            LinearProgressIndicator(Modifier.fillMaxWidth(),null)
+                                        }
+                                        account.isBlank() && !validName -> {
+                                            NexioText("请先在首页填写有效的游戏名字。",color=colors.onBackground)
+                                            Button({nav.back()},Modifier.fillMaxWidth()){ NexioText("填写名字") }
+                                        }
+                                        else -> FriendsPage(host, preflight) { plan -> startPlay(PlayPage.Friends, plan) }
+                                    }
+                                    PlayPage.Feedback -> FeedbackPage(host)
+                                    PlayPage.Tickets -> TicketList()
+                                    PlayPage.Themes -> ThemeSettings()
+                                    PlayPage.Settings -> PlaySettings(host)
+                                    PlayPage.Chat -> ChatSettings(host)
+                                    PlayPage.Updates -> {
+                                        if (!busy) host.updates.ManualCheck()
+                                        else NexioText("准备好游戏后可以检查更新。",style=styles.body2,color=colors.onSurfaceVariantSummary)
+                                    }
+                                    PlayPage.Help -> {
+                                        Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="开源声明",summary="查看源码与反馈问题",
+                                                onClick={nav.open(PlayPage.Notices)})
+                                        }
+                                    }
+                                    PlayPage.Notices -> {
+                                        val text = remember(host) {
+                                            host.assets.open("NOTICE-verity.txt").bufferedReader().use {
+                                                it.readText().replace("{version}", BuildConfig.VERSION_NAME)
+                                            }
+                                        }
+                                        val close = { host.launchNotice = null }
+                                            fun open(path: String) {
+                                                try {
+                                                    host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                                                        "https://github.com/wenjinglabs/songxu-verity/" + path)))
+                                                } catch (_: android.content.ActivityNotFoundException) {
+                                                    host.launchNotice = LaunchNotice("未找到浏览器", "请用浏览器打开 github.com/wenjinglabs/songxu-verity", listOf("返回" to close), close)
+                                                }
+                                            }
+                                        NexioText(text,style=styles.body2,color=colors.onBackground)
+                                        Card(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(title="查看本版源码",onClick={open("tree/v"+BuildConfig.VERSION_NAME)})
+                                            ArrowPreference(title="反馈问题",onClick={nav.select(PlayPage.Mine);nav.open(PlayPage.Feedback)})
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

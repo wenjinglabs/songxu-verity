@@ -16,7 +16,7 @@ import net.burningtnt.terracotta.TerracottaAndroidAPI as Api
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-internal class RoomFailure(val reason:String):Exception(reason)
+internal class RoomFailure(val reason:String, val stage:String="room", val transient:Boolean=false):Exception(reason)
 
 /** One room for the foreground game. Serialise blocking calls; JNI VPN requests must run independently. */
 internal object RoomSession {
@@ -189,7 +189,8 @@ internal object RoomSession {
                     delay(if(joined) 1500 else 550)
                 }
             } catch (e:CancellationException) { throw e }
-              catch (e:Exception) { if(generation==id) fail((e as? RoomFailure)?.reason ?: "联机中断，请检查网络后重试。") }
+              catch (e:Exception) { if(generation==id) fail((e as? RoomFailure)?.reason ?: "联机中断，请检查网络后重试。",
+                  (e as? RoomFailure)?.stage?.takeUnless { it=="room" }) }
               catch (e:LinkageError) { if(generation==id) fail("陶瓦没有启动，可继续单人游戏。") }
         }
     }
@@ -227,8 +228,8 @@ internal object RoomSession {
         if (id==generation && live) fail("联机已断开，请确认没有其他 VPN 正在使用。")
     }
 
-    private fun fail(text:String) {
-        val reason=when {
+    private fun fail(text:String, stage:String?=null) {
+        val reason=stage ?: when {
             "VPN" in text -> "vpn"
             "联机码" in text || "邀请码" in text -> "code"
             "超时" in text -> "timeout"
@@ -246,6 +247,7 @@ internal object RoomSession {
         ++generation
         allowPublish=false
         guestPort=0
+        plan?.guest?.clear()
         running?.cancel()
         running=null
         request?.reject()

@@ -183,7 +183,8 @@ internal class UpdatePrompt(private val host: MainActivity) {
                 lastCheck = null
                 error = if (required) "暂时无法刷新，仍需更新至 ${release?.version}。可重试下载或重新检查。"
                     else "暂时检查不了安装包更新，请稍后重试。"
-                if (manual || required) visible=true
+                // The component check is independent. Keep its result and actions accessible.
+                if (required || (manual && !EngineChannel.supported(host))) visible=true
                 stage = Stage.ERROR
             }
         }
@@ -318,6 +319,14 @@ internal class UpdatePrompt(private val host: MainActivity) {
         val colors = NexioTheme.colorScheme
         NexioText(state.message,style=NexioTheme.textStyles.body2,color=colors.onSurfaceVariantSummary)
         if (state.progress != null) LinearProgressIndicator(Modifier.fillMaxWidth(), state.progress)
+        if (!home && release == null) state.offer?.let { offer ->
+            Button({
+                EngineChannel.refresh(host,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,approved=offer)
+            }, Modifier.fillMaxWidth(), enabled = !restarting && !host.preparing,
+                colors=ButtonDefaults.buttonColorsPrimary()) {
+                NexioText("使用当前网络下载 · 约 ${offer.sizeLabel}")
+            }
+        }
         if (state.ready != null && release == null) {
             if (restartNote.isNotEmpty()) NexioText(restartNote,style=NexioTheme.textStyles.body2,color=colors.error)
             Button(::applyComponent,Modifier.fillMaxWidth(),
@@ -331,18 +340,22 @@ internal class UpdatePrompt(private val host: MainActivity) {
     @Composable
     fun ManualCheck() {
         val current = remember { installed().versionName }
-        NexioText("应用版本 " + current + " · 组件版本 " + BuildConfig.VERSION_NAME, style=NexioTheme.textStyles.body2,
-            color=NexioTheme.colorScheme.onSurfaceVariantSummary)
-        if (EngineChannel.supported(host)) {
-            val apkStatus = when (stage) {
-                Stage.CURRENT -> "安装包 $current 暂无更新"
-                Stage.CHECKING -> "正在检查安装包…"
-                Stage.ERROR -> error
-                else -> release?.let { "可更新安装包至 ${it.version}" }.orEmpty()
-            }
-            if (apkStatus.isNotEmpty()) NexioText(apkStatus,style=NexioTheme.textStyles.body2,
-                color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        val supported = EngineChannel.supported(host)
+        if (supported) {
+            NexioText("当前组件 ${BuildConfig.VERSION_NAME}", style=NexioTheme.textStyles.title3,
+                color=NexioTheme.colorScheme.onBackground)
             ComponentStatus(home=false)
+            val apkStatus = when (stage) {
+                Stage.CURRENT -> "安装包 $current · 无需重新安装"
+                Stage.CHECKING -> "安装包 $current · 检查中…"
+                Stage.ERROR -> "安装包 $current · $error"
+                else -> release?.let { "安装包 $current · 可更新至 ${it.version}" } ?: "安装包 $current"
+            }
+            NexioText(apkStatus,style=NexioTheme.textStyles.body2,
+                color=NexioTheme.colorScheme.onSurfaceVariantSummary)
+        } else {
+            NexioText("应用版本 $current",style=NexioTheme.textStyles.body2,
+                color=NexioTheme.colorScheme.onSurfaceVariantSummary)
         }
         FlatTextButton("检查更新", {
             if (!host.preparing && !restarting) {

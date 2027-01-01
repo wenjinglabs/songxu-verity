@@ -555,6 +555,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     override fun onDestroy() {
+        friends?.guest?.clear()
         super.onDestroy()
         ThemeEngine.getInstance().removeRefreshListener(themeRefreshListener)
         // 配置变化重建后 ViewModel 保留：下载页缓存在其中的列表 adapter 仍引用本实例及其页面视图，及时释放

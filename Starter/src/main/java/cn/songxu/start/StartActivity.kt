@@ -8,6 +8,9 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.button.*
 import com.haooz.nexioui.text.NexioText
+import cn.songxu.download.EngineChannel
+import cn.songxu.download.ComponentOffer
+import com.haooz.nexioui.progressindicator.LinearProgressIndicator
 import cn.songxu.download.Transfer
 import cn.songxu.download.DownloadStatus
 
@@ -53,6 +56,8 @@ class StartActivity: ComponentActivity() {
                 cn.songxu.download.LauncherTheme(host) {
                     var accepted by remember { mutableStateOf(prefs.getInt("legal_agreement_version",0) >= 8) }
                     var forceFull by remember { mutableStateOf(false) }
+                    var gating by remember { mutableStateOf(false) }
+                    var approval by remember { mutableStateOf<ComponentOffer?>(null) }
                     var attempt by remember { mutableIntStateOf(0) }
                     var error by remember { mutableStateOf("") }
                     var task by remember { mutableStateOf<Transfer?>(null) }
@@ -98,6 +103,7 @@ class StartActivity: ComponentActivity() {
                             Button({ finish() }, Modifier.fillMaxWidth()) { NexioText("稍后再玩") }
                         } else {
                             LaunchedEffect(attempt) {
+                                gating=false
                                 keepScreenOn=true
                                 val active=Transfer.begin("下载启动组件")
                                 task=active
@@ -128,6 +134,13 @@ class StartActivity: ComponentActivity() {
                                     if (Build.VERSION.SDK_INT < 30) {
                                         android10Ready=true
                                     } else {
+                                        gating=true
+                                        EngineChannel.status.value=EngineChannel.State("正在检查启动组件…")
+                                        val decision=withContext(Dispatchers.IO) {
+                                            EngineChannel.beforeLaunch(host,EngineInfo.DIGEST,approval)
+                                        }
+                                        if (decision.mustWait) return@LaunchedEffect
+                                        downloads.resumeWhenVisible()
                                         startActivity(Intent().setClassName(host,"com.tungsten.fcl.activity.SplashActivity")
                                             .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
                                             android.app.ActivityOptions.makeCustomAnimation(host,0,0).toBundle())
@@ -158,6 +171,20 @@ class StartActivity: ComponentActivity() {
                                 Button({ runCatching { installAndroid10() }.onFailure { error="请在系统设置中允许安装应用。" } },
                                     Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColorsPrimary()) { NexioText("安装游戏组件") }
                                 if (error.isNotEmpty()) NexioText(error, color=NexioTheme.colorScheme.error)
+                            } else if (gating && error.isEmpty()) {
+                                val state by EngineChannel.status.collectAsState()
+                                NexioText(state.message,style=NexioTheme.textStyles.body1,color=NexioTheme.colorScheme.onBackground)
+                                if (state.mustWait) {
+                                    val offer=state.offer
+                                    Button({ approval=offer; gating=false; attempt++ }, Modifier.fillMaxWidth(),
+                                        colors=ButtonDefaults.buttonColorsPrimary()) {
+                                        NexioText(if (offer==null) "重试" else "使用当前网络下载 · ${offer.sizeLabel}")
+                                    }
+                                    if (offer!=null) Button({ approval=null; gating=false; attempt++ },Modifier.fillMaxWidth()) {
+                                        NexioText("已连接 Wi-Fi，重新检查")
+                                    }
+                                    Button({finish()},Modifier.fillMaxWidth()){ NexioText("退出") }
+                                } else LinearProgressIndicator(Modifier.fillMaxWidth(),state.progress)
                             } else if (error.isEmpty()) {
                                 task?.let { job ->
                                     DownloadStatus(job,"正在检查下载文件…",opening=true,onStop={ job.stop(); finish() })
