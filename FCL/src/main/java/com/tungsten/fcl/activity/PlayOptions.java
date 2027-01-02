@@ -72,7 +72,35 @@ final class PlayOptions {
         }
     }
 
-    // A previous player-supplied provider takes precedence over automatic setup.
+    // Snapshot the pre-managed file once, in private non-backed-up storage. Never forward it.
+    static void managed(File root, File privateDir) throws IOException {
+        Path path=new File(root,"config/verity-common.toml").toPath();
+        Path backup=privateDir.toPath().resolve("before-managed-verity.toml");
+        if (Files.isRegularFile(path) && !Files.exists(backup)) {
+            Files.createDirectories(privateDir.toPath());
+            Path temp=Files.createTempFile(privateDir.toPath(),"previous",".tmp");
+            try {
+                Files.copy(path,temp,StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temp,backup,StandardCopyOption.ATOMIC_MOVE);
+            } finally { Files.deleteIfExists(temp); }
+        }
+        // Forge restores the rest of its version-pinned defaults. Do not carry over
+        // external model, speech service, endpoint, custom prompt or API key settings.
+        List<String> lines=new ArrayList<>();
+        set(lines,"AISettings","aiProvider","\"OPENAI\"");
+        set(lines,"AISettings","apiKey","\"\"");
+        set(lines,"AISettings","aiEndpoint","\"\"");
+        set(lines,"AISettings","aiModel","\"\"");
+        set(lines,"AISettings","aiModelPreset","\"SMART\"");
+        set(lines,"AISettings","useCustomAiModel","false");
+        set(lines,"AISettings","aiThink","false");
+        set(lines,"VoiceSettings","useTTS","false");
+        set(lines,"VoiceSettings","ttsProvider","\"LOCAL\"");
+        set(lines,"SpeechSettings","sttProvider","\"NATIVE\"");
+        set(lines,"Custom","devMode","false");
+        save(path,lines);
+    }
+
     static boolean acceptsLocal(File root) throws IOException {
         List<String> lines = read(new File(root,"config/verity-common.toml").toPath());
         String section="";

@@ -56,6 +56,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     private var playing by mutableStateOf(false)
     private var open by mutableStateOf(false)
     private var listening by mutableStateOf(false)
+    private var thinking by mutableStateOf(false)
     private var decoding by mutableStateOf(false)
     private var draft by mutableStateOf("")
     private var answer by mutableStateOf<LocalDialogue.Line?>(null)
@@ -342,7 +343,9 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     raw.startsWith("Verity",true) -> raw.drop(6).trimStart('，',',','。')
                     else -> raw
                 }.ifBlank { "在吗" }
-                val line=server.fromPhone(text)
+                status="黄豆在想…"
+                requestLine(text) { line ->
+                if(!running || !canStart()) { stopLoop(); return@requestLine }
                 answer=line
                 ui.removeCallbacks(hideCaption)
                 caption=line.subtitle()
@@ -353,6 +356,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
                     }
                 }
                 if(read && line.speech().isNotBlank()) speak(line,done) else done(false)
+                }
             }
         }
     }
@@ -360,6 +364,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
         turn++
         listening=false
         decoding=false
+        thinking=false
         hint=""
     }
     fun pause() {
@@ -408,13 +413,29 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
 
     private fun send() {
         val text=draft.trim()
-        if(text.isEmpty() || listening || ChatSession.server!==server) return
+        if(text.isEmpty() || listening || thinking || ChatSession.server!==server) return
         val addressed=if(prefs.getBoolean("called",false) && !text.startsWith("Verity",true)) "Verity $text" else text
-        val line=server.fromPhone(addressed)
-        answer=line
-        draft=""
-        hint=""
-        if(read && ready) speak(line)
+        hint="黄豆在想…"
+        requestLine(addressed) { line ->
+            answer=line
+            draft=""
+            hint=""
+            if(read && ready) speak(line)
+        }
+    }
+
+    private fun requestLine(text:String, show:(LocalDialogue.Line)->Unit) {
+        val id=turn
+        thinking=true
+        io.post {
+            if(id!=turn || server!==ChatSession.server) return@post
+            val line=server.fromPhone(text)
+            ui.post deliver@{
+                if(id!=turn || dead || !foreground || server!==ChatSession.server) return@deliver
+                thinking=false
+                show(line)
+            }
+        }
     }
 
     private fun speak(line:LocalDialogue.Line, finished:((Boolean)->Unit)?=null) {
@@ -560,7 +581,7 @@ internal class PhoneVoice private constructor(private val host:JVMActivity, priv
     }
 
     @Composable private fun panel() {
-        VoicePanel(ready,listening,decoding,answer?.subtitle(),hint,draft,
+        VoicePanel(ready,listening,decoding,thinking,answer?.subtitle(),hint,draft,
             edit={ if(!listening) draft=it },close=::close,send=::send,
             dictate={ if(listening) finish=true else listen() },
             enable=::enableAuto,replay={answer?.let { speak(it) }}) {

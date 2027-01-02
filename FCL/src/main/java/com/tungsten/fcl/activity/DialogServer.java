@@ -31,6 +31,12 @@ final class DialogServer extends NanoHTTPD {
 
     volatile java.util.function.Consumer<LocalDialogue.Line> onReply;
     volatile boolean inWorld;
+    volatile CloudDialogue cloud;
+    volatile java.util.function.Supplier<CloudDialogue> cloudFactory;
+    void endWorld() {
+        inWorld=false;
+        cloud=null;
+    }
     volatile Runnable onWorldChanged;
 
     LocalDialogue.Line fromPhone(String text) {
@@ -39,7 +45,9 @@ final class DialogServer extends NanoHTTPD {
         input.addProperty("content", "<Player> " + text);
         JsonArray messages = new JsonArray();
         messages.add(input);
-        return dialogue.reply(messages);
+        CloudDialogue session=cloud;
+        LocalDialogue.Line line=session==null ? null : session.phone(text);
+        return line!=null ? line : dialogue.reply(messages);
     }
 
     private Response message(LocalDialogue.Line text) {
@@ -67,7 +75,11 @@ final class DialogServer extends NanoHTTPD {
             return reject(Response.Status.FORBIDDEN);
         String uri=request.getUri();
         if ("/v1/world/enter".equals(uri) || "/v1/world/leave".equals(uri)) {
-            inWorld=uri.endsWith("/enter");
+            endWorld();
+            if(uri.endsWith("/enter")) {
+                inWorld=true;
+                if(cloudFactory!=null) cloud=cloudFactory.get();
+            }
             Runnable notify=onWorldChanged;
             if (notify!=null) notify.run();
             return newFixedLengthResponse(Response.Status.OK,MIME_PLAINTEXT,"ok");
@@ -106,7 +118,12 @@ final class DialogServer extends NanoHTTPD {
         } catch (IOException | RuntimeException ex) {
             return reject(Response.Status.BAD_REQUEST);
         }
-        try { return message(dialogue.reply(messages)); }
+        try {
+            CloudDialogue session=cloud;
+            LocalDialogue.Line result=session==null ? null : session.game(messages);
+            if(session!=null && cloud!=session) return reject(Response.Status.SERVICE_UNAVAILABLE);
+            return message(result==null ? dialogue.reply(messages) : result);
+        }
         catch (RuntimeException ex) { return message(new LocalDialogue.Line("没听清，再说一次好吗？","Could you say that again?")); }
     }
 }

@@ -231,6 +231,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                     VerityMods.installDisplay(host, root)
                     val perf = PlayPerformance.read(host)
                     val screen = host.resources.displayMetrics
+                    PlayOptions.managed(root,host.noBackupFilesDir)
                     PlayOptions.apply(root, host.filesDir, host.getSharedPreferences("play_options", 0).all,
                         minOf(screen.widthPixels, screen.heightPixels), perf.distance, perf.highRefresh)
                 }
@@ -247,10 +248,10 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                 status="正在准备对话…"
                 val enabled=withContext(Dispatchers.IO) {
                     try {
-                        ChatSession.prepare(host,root)
+                        ChatSession.prepare(host,root,account)
                         true
                     } catch (e: Exception) {
-                        runCatching { ChatSession.skip(root) }
+                        ChatSession.skip(root)
                         false
                     }
                 }

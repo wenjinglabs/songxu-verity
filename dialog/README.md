@@ -1,8 +1,14 @@
-# 在手机上使用内置台词
+# 本地台词和可选云端对话
 
 游戏通过本机回环地址和临时凭证访问启动器。LocalDialogue 读取最新的用户消息，优先匹配整句，其次匹配最长关键词。首次回复依照玩家选择的风格，重复问同一话题会轮换台词。玩家昵称和故事进度只保留在本次游戏的内存里。匹配不到时使用预设的引导回复。
 
 语料文件位于 FCL/src/main/assets/verity-lines.txt。每行用竖线分隔主题、关键词和三条以上回复，关键词用英文逗号分隔。等号表示整句匹配。修改语料后需重新构建启动组件和对应的轻量安装包。
+
+## 0.5.1 对话适配
+
+启动时 PlayOptions.managed 先备份旧配置，再生成受管配置。ManagedConfig 只拦截 Verity 6.0.0 注册设置入口和打开配置页的操作，保留渲染回调。启动器仍提供对话和录音授权设置。
+
+玩家授权后，ChatSession 在进入世界时创建 CloudDialogue。DialogServer 和 PhoneVoice 共用此会话。只处理匹配本机玩家的游戏输入和手机对话，不向网关发送整段模组提示词。对话服务返回中文字幕和英文台词，朗读沿用本机 Ryan。离开世界清空会话。服务未启用或调用失败时使用本机台词，失败后 30 秒内跳过云端。剧情事件仍由本机处理。
 
 ## 单人世界适配
 
@@ -18,7 +24,7 @@ APK 内的 songxu-dialog.jar 只包含本项目 JoinChat、WorldVoice、StoryVoi
 
 ## 手机语音
 
-从本机已校验的 Verity 6.0.0 模组读取 assets/verity/tts/piper.zip，单独核对 SHA-256，使用 Ryan 英文模型。中文显示和英语发音分别来自 verity-lines.txt 和 verity-english.txt，按话题与序号对应。说话时只在内存里保留当前录音。手动听写确认发送后交给本地 DialogServer。免提须另行同意，停顿后在设备上自动处理。WorldVoice 通过带本次会话凭证的本机回环请求报告 Forge 登录、退出和预先列出的剧情事件编号。只有窗口处于前台、正在操控角色且已经进入世界时才自动监听。说话结束后释放录音设备，朗读结束后再恢复监听。
+从本机已校验的 Verity 6.0.0 模组读取 assets/verity/tts/piper.zip，单独核对 SHA-256，使用 Ryan 英文模型。本机台词的中文显示和英语发音分别来自 verity-lines.txt 和 verity-english.txt，按话题与序号对应。说话时只在内存里保留当前录音。手动听写确认发送后交给本地 DialogServer。免提须另行同意，停顿后在设备上自动处理。WorldVoice 通过带本次会话凭证的本机回环请求报告 Forge 登录、退出和预先列出的剧情事件编号。只有窗口处于前台、正在操控角色且已经进入世界时才自动监听。说话结束后释放录音设备，朗读结束后再恢复监听。
 
 可选下载使用启动组件内的 voice-parts.txt 校验压缩分块和解压后的文件。第三方许可见 assets/voice-notices.txt、assets/COPYING.txt。语音包无需放进安装包。若需要自己构建，在 Android 项目根目录执行以下命令。需要 Android NDK 27，发布自己的分块时请配置自己的下载域名并同步新索引。
 

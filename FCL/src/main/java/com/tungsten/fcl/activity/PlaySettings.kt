@@ -185,6 +185,11 @@ internal fun PlaySettings(host: MainActivity) {
 internal fun ChatSettings(host: MainActivity) {
     val prefs = remember { host.getSharedPreferences("play_options", 0) }
     val colors = NexioTheme.colorScheme
+    var cloud by remember { mutableStateOf(prefs.getBoolean("cloud_chat_v1",false)) }
+    var online by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        online=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CloudDialogue.available() }
+    }
     var chat by remember { mutableStateOf(prefs.getBoolean("local_chat", true)) }
     var read by remember { mutableStateOf(prefs.getBoolean("read_aloud", true)) }
     var mic by remember { mutableStateOf(prefs.getBoolean("voice_button", true)) }
@@ -203,9 +208,20 @@ internal fun ChatSettings(host: MainActivity) {
     }
     var called by remember { mutableStateOf(prefs.getBoolean("called", false)) }
     Card(Modifier.fillMaxWidth()) {
-        SwitchPreference(title="和 Verity 聊天", summary="使用本机台词，不用联网，不限次数。",
-            checked=chat, onCheckedChange={ chat=it; setOption("local_chat",it) })
+        SwitchPreference(title="和 Verity 聊天", summary="默认使用本机台词。AI 和语音参数由启动器管理。",
+            checked=chat, onCheckedChange={
+                chat=it
+                if(!it) { cloud=false; prefs.edit().putBoolean("cloud_chat_v1",false).apply() }
+                setOption("local_chat",it)
+            })
         if (chat) {
+            if (online==true || cloud) SwitchPreference(title="允许云端 AI 对话",
+                summary="开启后，你发给黄豆的文字、语音转写、角色状态和最近四轮对话会经嵩序北京服务发送给模型服务商。录音不上传。关掉后只用本机台词。",
+                checked=cloud, onCheckedChange={
+                    cloud=it
+                    prefs.edit().putBoolean("cloud_chat_v1",it).apply()
+                })
+            else BasicComponent(title="云端 AI 对话",summary=if(online==null) "正在检查服务…" else "暂不可用，继续使用本机台词。")
             SwitchPreference(title="游戏里显示语音按钮", summary="进入世界点「开麦」可开启免提，关闭这个按钮也会取消自动开麦。",
                 checked=mic, onCheckedChange={ mic=it; setOption("voice_button",it) })
             if(mic && handsFree) SwitchPreference(title="进入世界自动开麦", summary="说完自动回复。关闭后可在游戏里点「开麦」重新开启。",

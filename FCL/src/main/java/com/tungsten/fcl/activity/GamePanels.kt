@@ -100,7 +100,7 @@ internal fun RoomPanel(title:String,message:String,code:String,codeName:String,l
 }
 
 @Composable
-internal fun VoicePanel(ready:Boolean, listening:Boolean, decoding:Boolean, answer:String?, hint:String,
+internal fun VoicePanel(ready:Boolean, listening:Boolean, decoding:Boolean, thinking:Boolean, answer:String?, hint:String,
                         draft:String, edit:(String)->Unit, close:()->Unit, send:()->Unit,
                         dictate:()->Unit, enable:()->Unit, replay:()->Unit, prepare:@Composable ()->Unit) {
     var consent by remember { mutableStateOf(false) }
@@ -110,7 +110,7 @@ internal fun VoicePanel(ready:Boolean, listening:Boolean, decoding:Boolean, answ
         if(consent) {
             NexioText("同意后，每次进入世界会自动开麦。说完停一下，黄豆就会回答。点「关麦」可取消自动开启。",
                 style=styles.body2,color=ink)
-            NexioText("可能听到周围人的声音。仅在本机处理，不保存录音，也不发到公屏。",style=styles.body2,color=muted)
+            NexioText("可能听到周围人的声音。录音仅在本机识别，不保存、不发到公屏。开启云端 AI 后会发送转写文字。",style=styles.body2,color=muted)
             if(hint.isNotBlank()) NexioText(hint,style=styles.footnote1,color=accent)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Action("返回",{consent=false},Modifier.weight(1f))
@@ -122,15 +122,15 @@ internal fun VoicePanel(ready:Boolean, listening:Boolean, decoding:Boolean, answ
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 TextField(value=draft,onValueChange=edit,label="想对黄豆说什么？",singleLine=true,maxLength=160,
-                    useLabelAsPlaceholder=true,readOnly=listening,modifier=Modifier.weight(1f))
-                Action("发送",{focus.clearFocus();send()},Modifier.width(72.dp),primary=true,enabled=!listening && draft.isNotBlank())
+                    useLabelAsPlaceholder=true,readOnly=listening || thinking,modifier=Modifier.weight(1f))
+                Action("发送",{focus.clearFocus();send()},Modifier.width(72.dp),primary=true,enabled=!thinking && !listening && draft.isNotBlank())
             }
             if(!ready) prepare() else {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Action(if(decoding) "听写中" else if(listening) "说完了" else "说话",
-                        {focus.clearFocus();dictate()},Modifier.weight(1f),enabled=!decoding)
-                    if(answer!=null) Action("重听",replay,Modifier.weight(1f),enabled=!listening)
-                    Action("开启免提",{focus.clearFocus();consent=true},Modifier.weight(1f),primary=true,enabled=!listening)
+                        {focus.clearFocus();dictate()},Modifier.weight(1f),enabled=!thinking && !decoding)
+                    if(answer!=null) Action("重听",replay,Modifier.weight(1f),enabled=!thinking && !listening)
+                    Action("开启免提",{focus.clearFocus();consent=true},Modifier.weight(1f),primary=true,enabled=!thinking && !listening)
                 }
             }
         }

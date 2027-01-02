@@ -50,7 +50,7 @@ final class LocalDialogue {
             voices!=null && index<voices.length ? voices[index].replace("{you}",name) : "");
     }
 
-    private static String content(JsonObject obj) {
+    static String content(JsonObject obj) {
         JsonElement value=obj.get("content");
         if (value==null) return "";
         if (value.isJsonPrimitive()) return value.getAsString();
