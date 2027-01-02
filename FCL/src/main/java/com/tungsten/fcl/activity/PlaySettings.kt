@@ -1,6 +1,10 @@
 package com.tungsten.fcl.activity
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -131,6 +135,46 @@ internal fun ThemeSettings() {
 }
 
 @Composable
+private fun RendererPreference(host:MainActivity) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(MobileGl.mode(host)) }
+    ArrowPreference(title="游戏渲染器",summary=MobileGl.note(host).ifEmpty {
+        if(selected==MobileGl.Mode.DEFAULT) "默认 · 使用原有设置" else selected.label+" · 下次进游戏生效"
+    },onClick={ expanded=true })
+    if(!expanded) return
+    val device=remember(host) { MobileGl.device(host) }
+    var gpu by remember { mutableStateOf("正在识别 GPU…") }
+    LaunchedEffect(host) { gpu=withContext(Dispatchers.IO) { MobileGl.gpu() } }
+    val colors=NexioTheme.colorScheme
+    val size=String.format(java.util.Locale.ROOT,"%.1f",MobileGlParts.DOWNLOAD/1e6)
+    OverlayDialog(show=true,title="游戏渲染器",onDismissRequest={ expanded=false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            NexioText(gpu,style=NexioTheme.textStyles.body2,color=colors.onSurface)
+            for(mode in MobileGl.Mode.values()) {
+                val supported=device.supports(mode)
+                val summary=when {
+                    !supported -> "设备未报告支持此接口"
+                    mode==MobileGl.Mode.DEFAULT -> "沿用当前配置，无需下载"
+                    mode==MobileGl.Mode.GLES -> "Espryt · 建议先试这一项"
+                    else -> "Magma · 使用系统 Vulkan 驱动"
+                }
+                BasicComponent(title=mode.label,summary=summary,onClick=if(!supported) null else ({
+                    selected=mode
+                    MobileGl.choose(host,mode)
+                    expanded=false
+                }),endActions={
+                    if(selected==mode) Image(NexioIcons.Ok,"已选择",Modifier.size(24.dp),
+                        colorFilter=ColorFilter.tint(colors.primary))
+                })
+            }
+            val info=if(MobileGl.hasFile(host)) "两个模式共用已下载的核心。" else "首次使用 MobileGL 时下载约 ${size} MB。"
+            NexioText(info+"下次进入游戏生效。若启动中断，再次打开应用时会恢复默认渲染器。",
+                style=NexioTheme.textStyles.footnote1,color=colors.onSurfaceVariantSummary)
+        }
+    }
+}
+
+@Composable
 internal fun PlaySettings(host: MainActivity) {
     val prefs = remember { host.getSharedPreferences("play_options", 0) }
     val colors = NexioTheme.colorScheme
@@ -155,6 +199,7 @@ internal fun PlaySettings(host: MainActivity) {
     Card(Modifier.fillMaxWidth()) {
         ArrowPreference(title="游戏分辨率", summary="${resolution}p · 下次进游戏生效",
             onClick={ choosing=true })
+        RendererPreference(host)
         if (VerityControls.available) {
             var explore by remember {
                 val original=Profiles.getSelectedProfile().getVersionSetting(VERITY_ID).controller

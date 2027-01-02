@@ -416,6 +416,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
         if (menuType == MenuType.GAME) {
+            MobileGl.frame(this, CallbackBridge.isGrabbing());
             if (diagnostics != null) diagnostics.frame(resumedForPlay && hasWindowFocus());
             if (voice != null) voice.inWorld(CallbackBridge.isGrabbing());
             ((GameMenu) menu).captureMagnifierFrame();

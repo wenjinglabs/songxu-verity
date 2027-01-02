@@ -450,7 +450,7 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setHeight(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_HEIGHT : (int) (AndroidUtilKt.getScreenHeight() * scaleFactor))
                 .setServerIp(vs.getServerIp())
                 .setVkDriverSystem(vs.isVKDriverSystem())
-                .setRenderer(RendererManager.getRenderer(rendererId))
+                .setRenderer(com.tungsten.fcl.activity.MobileGl.resolve(version, RendererManager.getRenderer(rendererId)))
                 .setDebugLog(vs.isDebugLog());
 
         if (PlayPerformance.VERSION.equals(version)) {

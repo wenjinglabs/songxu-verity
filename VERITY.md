@@ -1,8 +1,18 @@
-# 嵩序黄豆 · Android 0.5.1 对话组件
+# 嵩序黄豆 · Android 0.5.2 可选渲染器
 
 基于 [FCL](https://github.com/FCL-Team/FoldCraftLauncher/commit/07e0ebffcbf06a9c59e70a775ef411c75b5f8ecd) 修改，保留上游 GPL 许可和版权说明。协议、运行库、首页、角色、底部导航、设置与启动检查使用 [NexioUI 0.1.7](https://github.com/HaoZai000/NexioUI)。首页和设置等页面由 AndroidX Navigation 3 管理，转场采用 Nexio 的缓动曲线，颜色跟随系统深浅模式。桌面图标保留应用标识，游戏内触控和崩溃诊断沿用 FCL。非官方发行。
 
 ## 使用
+
+0.5.2 适用于 0.5.0 底座。默认保留原渲染器，无需下载 MobileGL。「设置 → 游戏渲染器」会显示 GPU 名称和系统支持的图形接口。建议先试 OpenGL ES（Espryt），再用同一存档、相同分辨率试 Vulkan（Magma）。系统报告支持不保证驱动兼容。选项在下次启动游戏时生效。
+
+首次选用 MobileGL 进入游戏时，按需下载约 6.7 MB 的 arm64 核心。13 个分块可复用，解压后约占 18.5 MB。两种后端共用此核心和系统驱动，无需安装插件 APK。取消下载会停止本次游戏准备。下载或校验失败会恢复原渲染器。如果游戏进程在进入操作状态或持续出画约 30 秒前异常退出，下次打开应用会恢复默认选项。此保护不覆盖游戏运行中途的所有故障。手动恢复请选「默认渲染器」。本次不改变分辨率，不包含远景模组、光影包或第三方驱动。
+
+### MobileGL 源码与构建
+
+可选动态库取自 [MobileGL UI v27.2.0](https://github.com/tfgh6/MobileGL-MobileGL_UI-Android-Plugin/releases/tag/v27.2.0) 的 lib/arm64-v8a/libMobileGL.so，未经修改。Copyright (c) 2025-2026 MobileGL-Dev，GNU LGPL v3.0。许可全文见 [MobileGL-license.txt](FCL/src/main/assets/MobileGL-license.txt)。[对应源代码和固定版本的依赖](https://github.com/MobileGL-Dev/MobileGL/tree/7a04609972a2886a55eab98e358f738dc37706ef)、[构建说明](https://github.com/tfgh6/MobileGL-MobileGL_UI-Android-Plugin/blob/96e3c05db4ac8856e2b7b075a3516835565710c4/prebuilt/BUILD-INFO.md) 均可公开获取。
+
+还原分块时在仓库根目录执行 `python3 scripts/pack-mobilegl.py MobileGL_UI.apk ../core-blocks`。如要替换渲染库，请递归检出上游源码及子模块，按构建说明构建 arm64 MobileGL 目标。可在自己的构建中修改分块脚本的输入文件及哈希，重新生成 MobileGlParts.kt，将分块放在自建下载服务、更新 ComponentFiles 的下载地址并重建启动器。发布分块前应同步对应源码及许可。此功能无需修改游戏、存档或 Verity 原包。
 
 0.5.1 通过 0.5.0 的组件通道提供。启动器接管 Verity 模组设置，游戏内不再提供参数编辑。第一次接管前会在应用私有目录留存一份旧配置。模型、地址和凭据由服务端管理。原版模组文件保持不变。
 

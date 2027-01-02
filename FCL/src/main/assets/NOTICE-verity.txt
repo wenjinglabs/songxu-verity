@@ -15,3 +15,11 @@ https://github.com/burningtnt/Terracotta
 https://github.com/EasyTier/EasyTier
 
 离线语音采用 sherpa-onnx、中文 Zipformer、ONNX Runtime 和 eSpeak NG，详见启动组件 assets/voice-notices.txt。原声音色从本机 Verity 模组读取。
+
+可选渲染器 MobileGL 26.12-dev
+Copyright (c) 2025-2026 MobileGL-Dev
+GNU LGPL v3.0，完整条款见 assets/MobileGL-license.txt。使用上游未修改的动态库，可自行重建和替换，详见项目 VERITY.md。
+对应源码及子模块
+https://github.com/MobileGL-Dev/MobileGL/tree/7a04609972a2886a55eab98e358f738dc37706ef
+构建信息
+https://github.com/tfgh6/MobileGL-MobileGL_UI-Android-Plugin/blob/96e3c05db4ac8856e2b7b075a3516835565710c4/prebuilt/BUILD-INFO.md

@@ -4,6 +4,8 @@
 
 [下载 Android 0.5.0 轻量测试版（小于 2 MB）](https://dl.ggaag.com/verity/releases/0.5.0/Verity-0.5.0.apk) · [使用说明](VERITY.md) · [反馈问题](https://github.com/wenjinglabs/songxu-verity/issues)
 
+0.5.2 可在「设置 → 游戏渲染器」选用 MobileGL。首次使用约下载 6.7 MB。支持 OpenGL ES 和 Vulkan 两种后端，保留原有默认渲染器。
+
 0.5.1 组件由启动器统一管理 Verity 的模组参数。云端 AI 对话默认关闭，服务开放后可在「设置 → Verity 对话」单独授权。没有授权或云端不可用时继续使用本机台词。
 
 0.5.0 需要覆盖安装，保留原有数据。嵩序联机在游戏启动前确认入房，连接失败可直接重试。Android 11 及以上冷启动时检查兼容组件。页面更新在重新进入相应页面时生效。可在「我的 → 问题反馈」提交问题。自动诊断默认关闭。

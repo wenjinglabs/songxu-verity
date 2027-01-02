@@ -362,7 +362,7 @@ class LauncherHelper(
         scannedMods: List<LocalModFile>?,
     ) {
         checkPathValid(repository)
-        val renderer = RendererManager.getRenderer(setting.renderer)
+        val renderer = com.tungsten.fcl.activity.MobileGl.resolve(selectedVersion, RendererManager.getRenderer(setting.renderer))
         fclBridge.renderer = renderer.name
         val gameVersion = repository.getGameVersion(selectedVersion).orElse("")
         checkRenderer(renderer, gameVersion, scannedMods)

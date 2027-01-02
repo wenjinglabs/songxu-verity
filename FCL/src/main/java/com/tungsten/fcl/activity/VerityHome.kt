@@ -134,6 +134,7 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
     }
     LaunchedEffect(repo) {
         while (!repo.isLoaded || !Controllers.isInitialized()) delay(250)
+        withContext(Dispatchers.IO) { MobileGl.recover(host) }
         VerityControls.prepare(host)
         ready = installed() && VerityMods.present(repo.getRunDirectory(VERITY_ID))
         loaded = true
@@ -186,11 +187,17 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
             val room=plan
             host.friends?.guest?.clear()
             host.friends=room
-            if (!ready || room!=null) {
+            val graphics=MobileGl.mode(host)
+            if (!ready || room!=null || (graphics!=MobileGl.Mode.DEFAULT && !MobileGl.hasFile(host))) {
                 nav.prepareGame()
                 host.fileDownloads.begin()
             }
             try {
+                val graphicsJob=stage("检查渲染器")
+                withContext(Dispatchers.IO) { MobileGl.prepare(host,graphics,graphicsJob) }
+                graphicsJob.check()
+                graphicsJob.finish()
+                transfer=null
                 if (room!=null) {
                     val session=stage("准备" + room.provider.label)
                     if (room.provider == RoomProvider.TERRA)
@@ -379,7 +386,12 @@ internal fun VerityHome(host: MainActivity, play: () -> Unit) {
                                             ArrowPreference(title="正在准备游戏",summary="查看进度",
                                                 onClick={ nav.open(PlayPage.Progress) })
                                         }
-                                        if (!busy && loaded) host.updates.UpgradeNote()
+                                        if (!busy && loaded) {
+                                            host.updates.UpgradeNote()
+                                            MobileGl.note(host).takeIf { it.isNotEmpty() }?.let {
+                                                NexioText(it,style=styles.body2,color=colors.onBackground)
+                                            }
+                                        }
                                         if (Premium.offer!=Offer.trial) NexioText("Premium · "+Premium.offer.note,
                                             style=styles.body2,color=colors.onBackground)
                                         if (!busy && (status.isNotEmpty() || !loaded)) Column(Modifier.fillMaxWidth(),

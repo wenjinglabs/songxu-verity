@@ -649,7 +649,7 @@ public class FCLauncher {
         return returnValue;
     }
 
-    private static void setupGraphicAndSoundEngine(FCLConfig config, FCLBridge bridge) {
+    private static void setupGraphicAndSoundEngine(FCLConfig config, FCLBridge bridge) throws IOException {
         String nativeDir = com.tungsten.fcl.FCLApp.libraries(config.getContext());
 
         bridge.dlopen(nativeDir + "/libopenal.so");
@@ -667,6 +667,9 @@ public class FCLauncher {
                 });
             }
             long handle = bridge.dlopen(config.getRenderer().getGLPath());
+            if (com.tungsten.fcl.activity.MobileGl.failed(config.getRenderer(), handle)) {
+                throw new IOException("MobileGL could not be loaded");
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 try {
                     Os.setenv("RENDERER_HANDLE", handle + "", true);
@@ -740,7 +743,10 @@ public class FCLauncher {
                     logModList(bridge);
                 }
 
-                // env
+                if (render && !com.tungsten.fcl.activity.MobileGl.arm(config.getContext(), config.getRenderer())) {
+                    bridge.onExit(1);
+                    return;
+                }
                 setEnv(config, bridge, render);
 
                 // setup java runtime
@@ -759,6 +765,7 @@ public class FCLauncher {
                 launch(config, bridge, task);
             } catch (IOException e) {
                 Logging.LOG.log(Level.SEVERE, e.toString());
+                if (com.tungsten.fcl.activity.MobileGl.isPrepared(config.getRenderer())) bridge.onExit(1);
             }
         });
 
